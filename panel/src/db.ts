@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { decrypt, deriveKey, encrypt, tokenHint } from "./secretbox.js";
 
 const dbFile =
   process.env.AETHER_DB_FILE ?? path.join(process.cwd(), "data.db");
@@ -77,6 +79,36 @@ CREATE TABLE IF NOT EXISTS passkeys (
   created_at INTEGER NOT NULL,
   last_used_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS allocations (
+  id TEXT PRIMARY KEY,
+  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+  ip TEXT NOT NULL,
+  port INTEGER NOT NULL,
+  protocol TEXT NOT NULL DEFAULT 'tcp',
+  alias TEXT NOT NULL DEFAULT '',
+  server_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_alloc_node_port ON allocations(node_id, port, protocol);
+CREATE TABLE IF NOT EXISTS server_subusers (
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  permissions TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  invited_by TEXT,
+  PRIMARY KEY (server_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  user_email TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '{}',
+  ip TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_created ON activity(created_at);
 `);
 
 // Existing databases may predate the 2FA / Discord-oauth columns.
@@ -111,6 +143,10 @@ export interface Egg {
   cpus: number;
   sort: number;
   nest_id?: string;
+  /** Optional shell command overriding the image entrypoint, e.g. `node "$STARTUP_FILE"`. */
+  startup?: string | null;
+  /** Host-mapped RCON port; when set the server view offers a Players tab. */
+  rcon_port?: number | null;
 }
 
 export interface Nest {
@@ -124,13 +160,17 @@ const EGG_SEED: Egg[] = [
   {
     id: "minecraft-java",
     name: "Minecraft Java",
-    description: "Vanilla/Paper/Fabric via itzg/minecraft-server. Set TYPE=PAPER or TYPE=FABRIC in env.",
+    description: "Vanilla/Paper/Fabric via itzg/minecraft-server. Set TYPE=PAPER or TYPE=FABRIC in env. RCON enabled — Players tab works out of the box.",
     image: "itzg/minecraft-server",
-    ports: JSON.stringify([{ port: 25565, protocol: "tcp" }]),
-    env: JSON.stringify({ EULA: "TRUE", TYPE: "VANILLA", MEMORY: "1G", MOTD: "Aether Panel" }),
+    ports: JSON.stringify([
+      { port: 25565, protocol: "tcp" },
+      { port: 25575, protocol: "tcp" },
+    ]),
+    env: JSON.stringify({ EULA: "TRUE", TYPE: "VANILLA", MEMORY: "1G", MOTD: "Aether Panel", ENABLE_RCON: "TRUE", RCON_PORT: "25575", RCON_PASSWORD: "ChangeMe-Rcon-1" }),
     memory_mb: 2048,
     cpus: 1,
     sort: 10,
+    rcon_port: 25575,
   },
   {
     id: "minecraft-bedrock",
@@ -213,46 +253,139 @@ const EGG_SEED: Egg[] = [
   {
     id: "discord-js",
     name: "Discord Bot (Node.js)",
-    description: "discord.js bot on Node 20. Upload your code, set STARTUP_FILE (e.g. index.js) and DISCORD_TOKEN in env.",
+    description: "discord.js bot on Node 20. Upload your code into /data, set STARTUP_FILE (e.g. index.js) and DISCORD_TOKEN in env.",
     image: "node:20-bookworm-slim",
     ports: JSON.stringify([]),
     env: JSON.stringify({ STARTUP_FILE: "index.js", DISCORD_TOKEN: "" }),
     memory_mb: 512,
     cpus: 0.5,
     sort: 110,
+    startup: 'node "$STARTUP_FILE"',
   },
   {
     id: "nodejs-app",
     name: "Node.js App",
-    description: "Generic Node 20 app. Set STARTUP_FILE; add PORT if it listens on HTTP (3000 pre-mapped).",
+    description: "Generic Node 20 app. Set STARTUP_FILE; add PORT if it listens on HTTP (3000 pre-mapped). Working directory is /data.",
     image: "node:20-bookworm-slim",
     ports: JSON.stringify([{ port: 3000, protocol: "tcp" }]),
     env: JSON.stringify({ STARTUP_FILE: "index.js", PORT: "3000" }),
     memory_mb: 1024,
     cpus: 1,
     sort: 111,
+    startup: 'cd /data && node "$STARTUP_FILE"',
   },
   {
     id: "discord-py",
     name: "Discord Bot (Python)",
-    description: "discord.py bot on Python 3.12. Upload your code, set STARTUP_FILE (e.g. main.py) and DISCORD_TOKEN in env.",
+    description: "discord.py bot on Python 3.12. Upload your code into /data, set STARTUP_FILE (e.g. main.py) and DISCORD_TOKEN in env.",
     image: "python:3.12-slim",
     ports: JSON.stringify([]),
     env: JSON.stringify({ STARTUP_FILE: "main.py", DISCORD_TOKEN: "" }),
     memory_mb: 512,
     cpus: 0.5,
     sort: 120,
+    startup: 'python "$STARTUP_FILE"',
   },
   {
     id: "python-app",
     name: "Python App",
-    description: "Generic Python 3.12 app. Set STARTUP_FILE; add PORT if it listens on HTTP (8080 pre-mapped).",
+    description: "Generic Python 3.12 app. Set STARTUP_FILE; add PORT if it listens on HTTP (8080 pre-mapped). Working directory is /data.",
     image: "python:3.12-slim",
     ports: JSON.stringify([{ port: 8080, protocol: "tcp" }]),
     env: JSON.stringify({ STARTUP_FILE: "main.py", PORT: "8080" }),
     memory_mb: 1024,
     cpus: 1,
     sort: 121,
+    startup: 'cd /data && python "$STARTUP_FILE"',
+  },
+  {
+    id: "nginx-web",
+    name: "Static Website (nginx)",
+    description: "Serve a static site from /data. Upload your HTML into the html/ folder — nginx.conf ships with the image defaults.",
+    image: "nginx:alpine",
+    ports: JSON.stringify([{ port: 80, protocol: "tcp" }]),
+    env: JSON.stringify({}),
+    memory_mb: 256,
+    cpus: 0.5,
+    sort: 131,
+    startup: 'cp -r /data/html/* /usr/share/nginx/html/ 2>/dev/null || true; exec nginx -g "daemon off;"',
+  },
+  {
+    id: "caddy-web",
+    name: "Caddy Web Server",
+    description: "Caddy 2 with automatic HTTPS. Put your Caddyfile and site in /data.",
+    image: "caddy:alpine",
+    ports: JSON.stringify([
+      { port: 80, protocol: "tcp" },
+      { port: 443, protocol: "tcp" },
+      { port: 443, protocol: "udp" },
+    ]),
+    env: JSON.stringify({}),
+    memory_mb: 256,
+    cpus: 0.5,
+    sort: 132,
+    startup: 'caddy run --config /data/Caddyfile --adapter caddyfile',
+  },
+  {
+    id: "postgres-db",
+    name: "PostgreSQL 16",
+    description: "Postgres with data persisted in /data. Set POSTGRES_PASSWORD in env (required), optionally POSTGRES_USER/DB.",
+    image: "postgres:16-alpine",
+    ports: JSON.stringify([{ port: 5432, protocol: "tcp" }]),
+    env: JSON.stringify({ POSTGRES_PASSWORD: "ChangeMe-Pg-1", PGDATA: "/data/pg" }),
+    memory_mb: 512,
+    cpus: 0.5,
+    sort: 141,
+  },
+  {
+    id: "redis-db",
+    name: "Redis 7",
+    description: "In-memory cache with AOF persistence in /data. Set REDIS_PASSWORD in env and it is required on connect.",
+    image: "redis:7-alpine",
+    ports: JSON.stringify([{ port: 6379, protocol: "tcp" }]),
+    env: JSON.stringify({ REDIS_PASSWORD: "ChangeMe-Redis-1" }),
+    memory_mb: 512,
+    cpus: 0.5,
+    sort: 142,
+    startup: 'redis-server --dir /data --appendonly yes --requirepass "$REDIS_PASSWORD"',
+  },
+  {
+    id: "mariadb-db",
+    name: "MariaDB 11",
+    description: "MariaDB with data in /data/mysql. Set MYSQL_ROOT_PASSWORD and optionally MYSQL_DATABASE / MYSQL_USER in env.",
+    image: "mariadb:11",
+    ports: JSON.stringify([{ port: 3306, protocol: "tcp" }]),
+    env: JSON.stringify({ MYSQL_ROOT_PASSWORD: "ChangeMe-Maria-1", MYSQL_DATABASE: "app", MYSQL_USER: "app", MYSQL_PASSWORD: "ChangeMe-App-1" }),
+    memory_mb: 512,
+    cpus: 0.5,
+    sort: 143,
+    startup: 'mariadb-install-db --user=mysql --datadir=/data/mysql >/dev/null 2>&1 || true; exec mariadbd --user=mysql --datadir=/data/mysql --port=3306 --bind-address=0.0.0.0',
+  },
+  {
+    id: "uptime-kuma",
+    name: "Uptime Kuma",
+    description: "Self-hosted uptime monitoring (HTTP 3001). First visit creates the admin account; data lives in /data.",
+    image: "louislam/uptime-kuma:1",
+    ports: JSON.stringify([{ port: 3001, protocol: "tcp" }]),
+    env: JSON.stringify({ UPTIME_KUMA_PORT: "3001" }),
+    memory_mb: 512,
+    cpus: 0.5,
+    sort: 151,
+  },
+  {
+    id: "teamspeak",
+    name: "TeamSpeak 3",
+    description: "TeamSpeak 3 server (UDP 9987 voice, TCP 30033 file, TCP 10011 query). Privilege key appears in the console on first boot.",
+    image: "teamspeak:3.13",
+    ports: JSON.stringify([
+      { port: 9987, protocol: "udp" },
+      { port: 30033, protocol: "tcp" },
+      { port: 10011, protocol: "tcp" },
+    ]),
+    env: JSON.stringify({ TS3SERVER_LICENSE: "accept" }),
+    memory_mb: 512,
+    cpus: 0.5,
+    sort: 152,
   },
 ];
 
@@ -264,6 +397,9 @@ const NEST_SEED: Nest[] = [
   { id: "game-servers", name: "Game Servers", sort: 100 },
   { id: "javascript", name: "JavaScript / Node", sort: 110 },
   { id: "python", name: "Python", sort: 120 },
+  { id: "web", name: "Web & Reverse Proxies", sort: 130 },
+  { id: "databases", name: "Databases", sort: 140 },
+  { id: "apps", name: "Apps & Tools", sort: 150 },
 ];
 
 export function seedNests() {
@@ -282,16 +418,23 @@ export function seedEggs() {
         ? "javascript"
         : eggId === "discord-py" || eggId === "python-app"
           ? "python"
-          : "game-servers";
+          : eggId === "nginx-web" || eggId === "caddy-web"
+            ? "web"
+            : eggId === "postgres-db" || eggId === "redis-db" || eggId === "mariadb-db"
+              ? "databases"
+              : eggId === "uptime-kuma" || eggId === "teamspeak"
+                ? "apps"
+                : "game-servers";
   const ins = db.prepare(
-    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
        image=excluded.image, ports=excluded.ports, env=excluded.env,
-       memory_mb=excluded.memory_mb, cpus=excluded.cpus, sort=excluded.sort, nest_id=excluded.nest_id`,
+       memory_mb=excluded.memory_mb, cpus=excluded.cpus, sort=excluded.sort, nest_id=excluded.nest_id,
+       startup=excluded.startup, rcon_port=excluded.rcon_port`,
   );
   for (const e of EGG_SEED) {
-    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, e.memory_mb, e.cpus, e.sort, nestFor(e.id));
+    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, e.memory_mb, e.cpus, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null);
   }
 }
 
@@ -311,13 +454,106 @@ export interface User {
   totp_enabled?: number | null;
 }
 
+// Existing databases may predate the startup / rcon_port egg columns.
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN startup TEXT");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN rcon_port INTEGER");
+} catch { /* column exists */ }
+
+// Servers remember the egg they came from (display + RCON resolution).
+try {
+  db.exec("ALTER TABLE servers ADD COLUMN egg_id TEXT");
+} catch { /* column exists */ }
+
+// ------------------------------------------------------- node token vault
+// Daemon tokens are encrypted at rest (AES-256-GCM). The plaintext `token`
+// column is migrated into `token_enc` on boot and cleared afterwards.
+try {
+  db.exec("ALTER TABLE nodes ADD COLUMN token_enc TEXT NOT NULL DEFAULT ''");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE nodes ADD COLUMN token_hint TEXT NOT NULL DEFAULT ''");
+} catch { /* column exists */ }
+
+/** App-wide secret: AETHER_SECRET env or an auto-generated value in settings.
+ *  Changing it invalidates stored node tokens — re-enter them in the admin UI. */
+function resolveSecret(): string {
+  const env = process.env.AETHER_SECRET;
+  if (env && env.length >= 16) return env;
+  const existing = (
+    db.prepare("SELECT value FROM settings WHERE key = 'secret_key'").get() as
+      | { value: string }
+      | undefined
+  )?.value;
+  if (existing) return existing;
+  const generated = crypto.randomBytes(32).toString("hex");
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('secret_key', ?) ON CONFLICT(key) DO NOTHING",
+  ).run(generated);
+  return (
+    (db.prepare("SELECT value FROM settings WHERE key = 'secret_key'").get() as { value: string }).value
+  );
+}
+
+const TOKEN_KEY = deriveKey(resolveSecret());
+
+export function encryptNodeToken(plaintext: string): string {
+  return encrypt(TOKEN_KEY, plaintext);
+}
+
+export function decryptNodeToken(blob: string): string {
+  return decrypt(TOKEN_KEY, blob);
+}
+
+export function maskToken(plaintext: string): string {
+  return tokenHint(plaintext);
+}
+
+// One-time migration: plaintext tokens move into the encrypted column.
+{
+  const stale = db
+    .prepare("SELECT id, token, token_enc FROM nodes WHERE token != ''")
+    .all() as Array<{ id: string; token: string; token_enc: string }>;
+  for (const row of stale) {
+    db.prepare("UPDATE nodes SET token_enc = ?, token_hint = ?, token = '' WHERE id = ?").run(
+      encryptNodeToken(row.token),
+      tokenHint(row.token),
+      row.id,
+    );
+  }
+}
+
 export interface Node {
   id: string;
   name: string;
   host: string;
   daemon_port: number;
+  /** Runtime plaintext, resolved from token_enc — never persisted as-is. */
   token: string;
+  token_hint?: string;
   created_at: number;
+}
+
+export interface NodeRow {
+  id: string;
+  name: string;
+  host: string;
+  daemon_port: number;
+  token: string;
+  token_enc: string;
+  token_hint: string;
+  created_at: number;
+}
+
+export function nodeFromRow(row: NodeRow): Node {
+  const token = row.token_enc ? decryptNodeToken(row.token_enc) : row.token;
+  return { ...row, token, token_hint: row.token_hint || tokenHint(token) };
+}
+
+export function allNodeRows(): NodeRow[] {
+  return db.prepare("SELECT * FROM nodes ORDER BY created_at").all() as NodeRow[];
 }
 
 export interface Server {
@@ -335,6 +571,7 @@ export interface Server {
   backup_every_hours: number;
   last_backup_at: number | null;
   ports: string;
+  egg_id?: string | null;
 }
 
 // Existing databases may predate the ports column (egg presets send multiple
