@@ -7,12 +7,14 @@ import {
   AetherMark,
   IconClose,
   IconDiscord,
+  IconGlobe,
   IconGrid,
   IconLayers,
   IconLogout,
   IconServer,
   IconUsers,
   IconArchive,
+  IconActivity,
   IconSparkle,
 } from "./Icons";
 import { useBranding } from "../brand/BrandContext";
@@ -21,10 +23,12 @@ const META: Record<string, { title: string; sub: string }> = {
   "/admin": { title: "Admin overview", sub: "Health of the whole panel" },
   "/admin/users": { title: "Users", sub: "Accounts, roles and access" },
   "/admin/nodes": { title: "Nodes", sub: "Machines running your daemons" },
-  "/admin/eggs": { title: "Eggs & nests", sub: "Game presets for the creation wizard" },
+  "/admin/allocations": { title: "Allocations", sub: "IP:port pools your servers claim" },
+  "/admin/eggs": { title: "Eggs & nests", sub: "Presets for the creation wizard" },
+  "/admin/activity": { title: "Activity", sub: "Audit log of everything that happened" },
   "/admin/branding": { title: "Branding", sub: "Panel name, logo and favicon" },
   "/admin/discord": { title: "Discord sign-in", sub: "OAuth credentials and setup" },
-  "/admin/servers": { title: "Servers", sub: "Every provisioned game server" },
+  "/admin/servers": { title: "Servers", sub: "Every provisioned server" },
 };
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -97,9 +101,21 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <IconLayers size={18} className="flex-none opacity-80" />
             <span>Nodes</span>
           </NavLink>
+          <NavLink to="/admin/allocations" className={linkCls} onClick={() => setNavOpen(false)}>
+            <IconGlobe size={18} className="flex-none opacity-80" />
+            <span>Allocations</span>
+          </NavLink>
           <NavLink to="/admin/eggs" className={linkCls} onClick={() => setNavOpen(false)}>
             <IconArchive size={18} className="flex-none opacity-80" />
             <span>Eggs &amp; nests</span>
+          </NavLink>
+          <NavLink to="/admin/servers" className={linkCls} onClick={() => setNavOpen(false)}>
+            <IconServer size={18} className="flex-none opacity-80" />
+            <span>Servers</span>
+          </NavLink>
+          <NavLink to="/admin/activity" className={linkCls} onClick={() => setNavOpen(false)}>
+            <IconActivity size={18} className="flex-none opacity-80" />
+            <span>Activity</span>
           </NavLink>
           <NavLink to="/admin/branding" className={linkCls} onClick={() => setNavOpen(false)}>
             <IconSparkle size={18} className="flex-none opacity-80" />
@@ -108,10 +124,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <NavLink to="/admin/discord" className={linkCls} onClick={() => setNavOpen(false)}>
             <IconDiscord size={18} className="flex-none opacity-80" />
             <span>Discord</span>
-          </NavLink>
-          <NavLink to="/admin/servers" className={linkCls} onClick={() => setNavOpen(false)}>
-            <IconServer size={18} className="flex-none opacity-80" />
-            <span>Servers</span>
           </NavLink>
 
           <span className="mb-1 mt-4 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-fuchsia-300/60">

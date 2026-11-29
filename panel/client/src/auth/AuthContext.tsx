@@ -126,6 +126,24 @@ export interface ServerSummary {
   owner?: { id: string; displayName: string; email: string } | null;
   nodeId: string;
   node?: { name: string; host: string } | null;
+  ports?: Array<{ port: number; protocol: string }>;
+  memoryMB?: number | null;
+  cpus?: number | null;
+  eggId?: string | null;
+  eggName?: string | null;
+  rconPort?: number | null;
+  /** "owner" for owned/administered servers, "subuser" for shared access. */
+  via?: "owner" | "subuser";
+  /** Effective subuser permissions — null for owners/admins (full access). */
+  permissions?: string[] | null;
+}
+
+/** True when the session may perform `perm` on this server. Owners/admins
+ *  always can; subusers need it listed in server.permissions. */
+export function hasServerPerm(server: ServerSummary | null | undefined, perm: string, isAdmin: boolean): boolean {
+  if (!server) return false;
+  if (isAdmin || server.via !== "subuser") return true;
+  return Boolean(server.permissions?.includes(perm));
 }
 
 /** Player-facing connect address for a game server. Regular nodes are

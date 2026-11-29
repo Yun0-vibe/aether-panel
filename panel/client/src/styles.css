@@ -51,6 +51,7 @@ body,
   line-height: 1.5;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
 }
 
 a {
@@ -266,6 +267,12 @@ ul {
   background-clip: content-box;
 }
 
+/* Keyboard focus ring — keep the panel fully keyboard-navigable. */
+:focus-visible {
+  outline: 2px solid rgba(34, 211, 238, 0.6);
+  outline-offset: 2px;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -289,7 +296,7 @@ ul {
   width: 100%;
   padding: 26px 30px 56px;
   min-width: 0;
-  animation: fade-up 480ms var(--ease) both;
+  animation: page-in 520ms var(--ease) backwards;
 }
 @media (max-width: 640px) {
   .main-content { padding: 16px 14px 48px; }
@@ -300,10 +307,24 @@ ul {
   to { opacity: 1; transform: none; }
 }
 
+/* Page entrance: fade + rise + a breath of scale for depth. */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.996); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Login/register panel entrance: swings in from a gentle 3D angle. */
+@keyframes auth-in {
+  from { opacity: 0; transform: perspective(1200px) rotateX(5deg) translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ---------- site-wide motion ---------- */
 
-/* Stagger the direct children of a section (cards, tiles, rows). */
-.rise > * { animation: fade-up 560ms var(--ease) both; }
+/* Stagger the direct children of a section (cards, tiles, rows).
+   `backwards` fill: the end state equals the natural state, so hover
+   transforms on the children still apply after the entrance finishes. */
+.rise > * { animation: fade-up 560ms var(--ease) backwards; }
 .rise > *:nth-child(1) { animation-delay: 40ms; }
 .rise > *:nth-child(2) { animation-delay: 110ms; }
 .rise > *:nth-child(3) { animation-delay: 180ms; }
@@ -325,7 +346,7 @@ ul {
 }
 
 /* Login/register panel entrance. */
-.auth-panel { animation: fade-up 560ms var(--ease) both; }
+.auth-panel { animation: auth-in 640ms var(--ease) backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   .rise > *, .grad-text, .auth-panel { animation: none; }
@@ -514,6 +535,7 @@ ul {
 .card:hover {
   border-color: var(--border-brand);
   box-shadow: 0 26px 54px -26px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(34, 211, 238, 0.08);
+  transform: translateY(-3px);
 }
 
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -611,3 +633,70 @@ ul {
 .mono { font-family: var(--font-mono); font-size: 0.86em; font-variant-ligatures: none; }
 .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+
+/* ------------------------------------------------ loading skeletons */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+  animation: shimmer 1.6s var(--ease, ease) infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ------------------------------------------------ 3D motion system */
+
+/* Overlay animation keyframes (used with Tailwind arbitrary animations). */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Modals pop in from a slight 3D angle instead of just fading. */
+@keyframes modal-in {
+  from { opacity: 0; transform: perspective(1200px) rotateX(4deg) scale(0.94) translateY(16px); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+/* Toasts slide in from the right edge with a soft scale. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(28px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Toast lifetime bar: shrinks from full width to zero. */
+@keyframes toast-bar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Cursor-following 3D tilt (see hooks/useTilt.ts). The wrapper supplies the
+   perspective so children blur layers keep their own stacking context. */
+.tilt-wrap { perspective: 1000px; }
+.tilt-host { will-change: transform; }
+
+/* Radial glare that tracks the cursor via --gx / --gy custom properties. */
+.tilt-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms var(--ease);
+  background: radial-gradient(440px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.09), transparent 55%);
+}
+.tilt-host:hover .tilt-glare { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt-host { transform: none !important; }
+}
