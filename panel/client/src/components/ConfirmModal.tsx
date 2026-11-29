@@ -29,10 +29,10 @@ export function ConfirmModal({ req, busy, onClose }: { req: ConfirmRequest | nul
           </div>
         )}
         <div className="px-5 py-5 flex justify-end gap-2">
-          <button className="btn btn-ghost" onClick={onClose} disabled={busy}>
+          <button className="btn btn-ghost" onClick={onClose} disabled={busy} autoFocus={!!req.danger}>
             Cancel
           </button>
-          <button className={`btn ${req.danger ? "btn-red" : "btn-primary"}`} onClick={() => void req.onConfirm()} disabled={busy}>
+          <button className={`btn ${req.danger ? "btn-red" : "btn-primary"}`} onClick={() => void req.onConfirm()} disabled={busy} autoFocus={!req.danger}>
             {busy ? <span className="btn-spinner" /> : null}
             {req.confirmLabel ?? "Confirm"}
           </button>

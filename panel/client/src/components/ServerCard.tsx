@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { gameAddress } from "../auth/AuthContext";
 import type { ServerSummary } from "../auth/AuthContext";
 import { useToast } from "../components/Toasts";
+import { useTilt } from "../hooks/useTilt";
 import { IconActivity, IconGlobe, IconHardDrive, IconCopy, IconCheck, IconServer, IconUsers } from "../components/Icons";
 
 export function StatusBadge({ status }: { status: string | null }) {
@@ -49,6 +50,7 @@ export function ServerCard({ server }: { server: ServerSummary }) {
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   const toast = useToast();
   const address = gameAddress(server.node?.host, server.port);
+  const tilt = useTilt<HTMLAnchorElement>(5, 1.015);
 
   async function copyAddress(e: React.MouseEvent) {
     e.preventDefault();
@@ -63,7 +65,14 @@ export function ServerCard({ server }: { server: ServerSummary }) {
   }
 
   return (
-    <Link to={`/servers/${server.id}`} className="relative flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface backdrop-blur-[16px] -webkit-backdrop-blur-[16px] shadow-[0_18px_40px_-26px_rgba(0,0,0,0.85)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group animate-[fade-up_520ms_var(--ease)_both]">
+    <div className="tilt-wrap animate-[fade-up_520ms_var(--ease)_backwards]">
+      <Link
+        to={`/servers/${server.id}`}
+        ref={tilt.ref}
+        onPointerMove={tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
+        className="tilt-host relative flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface backdrop-blur-[16px] shadow-[0_18px_40px_-26px_rgba(0,0,0,0.85)] transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-brand/50 hover:shadow-[0_26px_54px_-26px_rgba(0,0,0,0.95)] group"
+      >
       <div className="relative h-[118px] grid place-items-center overflow-hidden border-b border-border" style={{ background: `linear-gradient(135deg, hsla(${hue},80%,52%,0.42), hsla(${(hue + 45) % 360},75%,42%,0.22) 60%, transparent)` }}>
         <span className="absolute inset-0 w-[190px] h-[190px] rounded-full blur-[42px] opacity-55 group-hover:opacity-85 group-hover:scale-110 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ background: `hsl(${hue} 90% 58%)` }} />
         <span className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.06)_1px,transparent_1px)] bg-[26px_26px] mask-[linear-gradient(180deg,#000,transparent)] -webkit-mask-[linear-gradient(180deg,#000,transparent)]" />
@@ -73,8 +82,8 @@ export function ServerCard({ server }: { server: ServerSummary }) {
         {running && <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-green-400 shadow-[0_0_10px_rgba(52,211,153,0.5)] animate-pulse" />}
       </div>
 
-      <div className="flex flex-col gap-[13px] p-[15px] p-[16px] pb-[16px]">
-        <div className="flex items-flex-start justify-between gap-[10px]">
+      <div className="flex flex-col gap-[13px] p-[16px]">
+        <div className="flex items-start justify-between gap-[10px]">
           <div className="min-w-0 flex flex-col gap-[3px]">
             <h3 className="text-[16px] font-bold trunc">{server.name}</h3>
             <span className="text-[11px] font-semibold tracking-widest uppercase trunc text-text-3">{name}</span>
@@ -91,7 +100,7 @@ export function ServerCard({ server }: { server: ServerSummary }) {
           )}
           <span className="inline-flex items-center gap-[5px] max-w-full px-[3.5px] py-[3px] rounded-lg bg-white/4 border border-border text-[11px] font-semibold text-text-2">
             <IconHardDrive size={14} className="text-text-3 flex-none" />
-            <span className="trunc" title={name}>{name}</span>
+            <span className="trunc" title={server.image}>{name}</span>
           </span>
           <span className="inline-flex items-center gap-[5px] max-w-full px-[3.5px] py-[3px] rounded-lg bg-white/4 border border-border text-[11px] font-semibold text-text-2">
             <IconActivity size={14} className="text-text-3 flex-none" />
@@ -118,6 +127,9 @@ export function ServerCard({ server }: { server: ServerSummary }) {
 
         <span className="self-start text-[12px] font-bold text-brand opacity-0 translate-x-[-6px] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100 group-hover:translate-x-0">Manage server</span>
       </div>
-    </Link>
+
+      <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
+      </Link>
+    </div>
   );
 }
