@@ -93,7 +93,7 @@ export function ServersPage() {
           {[0, 1, 2, 3].map((i) => <ServerCardSkeleton key={i} />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card empty-card flex flex-col items-center text-center gap-[10px] px-[24px] py-[44px]">
+        <div className="card empty-card flex flex-col items-center text-center gap-[10px] p-[52px] p-[24px]">
           <span className="empty-art relative w-[84px] h-[84px] grid place-items-center rounded-[24px] bg-brand/7 border border-brand/22 mb-[6px]">
             <IconServer size={32} className="text-brand" />
             <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-cyan-400/35 drop-shadow-[0_0_6px_rgba(34,211,238,0.35)] animate-[spin_18s_linear_infinite]" />
