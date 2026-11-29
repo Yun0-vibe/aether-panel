@@ -1,19 +1,28 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Readable } from "node:stream";
+import { accessFor, can } from "./access.js";
+import { logActivity } from "./activity.js";
 import { requireAuth } from "./auth.js";
 import { daemonFetch } from "./daemon.js";
-import { db, type Node, type Server, type User } from "./db.js";
+import { db, nodeFromRow, type Node, type Server, type User } from "./db.js";
 
 type Authed = FastifyRequest & { user: User };
 
 interface GuardResult {
   server: Server;
   node: Node;
+  user: User;
 }
 
+/**
+ * Access guard for per-server file/backup routes. `perm` selects the subuser
+ * permission needed ("files" for the file manager, "backups" for archives);
+ * owners and admins always pass.
+ */
 async function guard(
   req: FastifyRequest,
   reply: { status(int: number): { send(v: any): void } } & any,
+  perm: "files" | "backups" = "files",
 ): Promise<GuardResult | null> {
   if (!requireAuth(req as Authed, reply)) return null;
   const user = (req as Authed).user;
@@ -24,18 +33,19 @@ async function guard(
     reply.status(404).send({ error: "not found" });
     return null;
   }
-  if (user.role !== "admin" && server.user_id !== user.id) {
+  const access = accessFor(user, server);
+  if (!can(access, perm)) {
     reply.status(403).send({ error: "not your server" });
     return null;
   }
-  const node = db.prepare("SELECT * FROM nodes WHERE id = ?").get(server.node_id) as
-    | Node
+  const nodeRow = db.prepare("SELECT * FROM nodes WHERE id = ?").get(server.node_id) as
+    | Record<string, unknown>
     | undefined;
-  if (!node) {
+  if (!nodeRow) {
     reply.status(502).send({ error: "node missing" });
     return null;
   }
-  return { server, node };
+  return { server, node: nodeFromRow(nodeRow as never), user };
 }
 
 function q(p: string): string {
@@ -80,7 +90,7 @@ export function registerFilesBackups(app: FastifyInstance) {
   );
 
   app.get("/api/servers/:id/files", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
     const res = await daemonFetch(
       g.node,
@@ -91,7 +101,7 @@ export function registerFilesBackups(app: FastifyInstance) {
   });
 
   app.get("/api/servers/:id/files/read", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
     return pipe(
       reply,
@@ -104,7 +114,7 @@ export function registerFilesBackups(app: FastifyInstance) {
 
   // Text file editor save: {path, content}
   app.post("/api/servers/:id/files/write", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
     const { path: path, content } = (req.body ?? {}) as { path?: string; content?: string };
     if (!path) {
@@ -115,12 +125,13 @@ export function registerFilesBackups(app: FastifyInstance) {
       method: "POST",
       body: content ?? "",
     });
+    logActivity(g.user, "file.write", g.server.name, { path }, req.ip);
     return readDaemon(res, reply);
   });
 
   // Binary upload: raw body to ?path=/plugins/foo.jar
   app.post("/api/servers/:id/files/upload", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
     const res = await daemonFetch(
       g.node,
@@ -132,14 +143,15 @@ export function registerFilesBackups(app: FastifyInstance) {
           : ((req.body as any)?.buffer ?? req.body ?? ""),
       },
     );
+    logActivity(g.user, "file.upload", g.server.name, { path: String((req.query as any)?.path ?? "") }, req.ip);
     return readDaemon(res, reply);
   });
 
   // Download a folder as tar.gz
   app.get("/api/servers/:id/files/tar", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
-    const sname = g.server.name.replace(/[^\w-]/g, "");
+    const sname = g.server.name.replace([^\w-]/g, "");
     return pipe(reply, await daemonFetch(
       g.node,
       `/v1/files/${g.server.id}/tar?path=${q(String((req.query as any).path ?? ""))}`,
@@ -150,7 +162,7 @@ export function registerFilesBackups(app: FastifyInstance) {
 
   // mkdir | delete | rename — {action, path, to?}
   app.post("/api/servers/:id/files", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "files");
     if (!g) return;
     const body = (req.body ?? {}) as { action?: string; path?: string; to?: string };
     const route = { mkdir: "mkdir", delete: "delete", rename: "rename" }[body.action ?? ""];
@@ -170,29 +182,32 @@ export function registerFilesBackups(app: FastifyInstance) {
         body: "",
       });
     }
+    logActivity(g.user, `file.${route}`, g.server.name, { path: body.path, to: body.to }, req.ip);
     return readDaemon(res, reply);
   });
 
   // ------------------------------------------------------------------ backups
 
   app.get("/api/servers/:id/backups", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "backups");
     if (!g) return;
     return readDaemon(await daemonFetch(g.node, `/v1/backups/${g.server.id}`), reply);
   });
 
   app.post("/api/servers/:id/backups", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "backups");
     if (!g) return;
-    return readDaemon(
+    const out = readDaemon(
       // long snapshot time is fine; fetch has its own 15s cap in daemonFetch
       await fetchDaemonLong(g.node, `/v1/backups/${g.server.id}`, "POST"),
       reply,
     );
+    logActivity(g.user, "backup.create", g.server.name, {}, req.ip);
+    return out;
   });
 
   app.get("/api/servers/:id/backups/:bid", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "backups");
     if (!g) return;
     const bid = String((req.params as any).bid);
     return pipe(reply, await daemonFetch(
@@ -204,19 +219,21 @@ export function registerFilesBackups(app: FastifyInstance) {
   });
 
   app.post("/api/servers/:id/backups/:bid/restore", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "backups");
     if (!g) return;
     const res = await fetchDaemonLong(
       g.node,
       `/v1/backups/${g.server.id}/${q(String((req.params as any).bid))}/restore`,
       "POST",
     );
+    logActivity(g.user, "backup.restore", g.server.name, { backupId: String((req.params as any).bid) }, req.ip);
     return readDaemon(res, reply);
   });
 
   app.delete("/api/servers/:id/backups/:bid", async (req, reply) => {
-    const g = await guard(req, reply);
+    const g = await guard(req, reply, "backups");
     if (!g) return;
+    logActivity(g.user, "backup.delete", g.server.name, { backupId: String((req.params as any).bid) }, req.ip);
     return readDaemon(
       await daemonFetch(g.node, `/v1/backups/${g.server.id}/${q(String((req.params as any).bid))}`, {
         method: "DELETE",
