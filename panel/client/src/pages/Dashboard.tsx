@@ -4,6 +4,8 @@ import { api, ApiError, useAuth } from "../auth/AuthContext";
 import type { ServerSummary } from "../auth/AuthContext";
 import { useBranding } from "../brand/BrandContext";
 import { ServerCard, StatusBadge } from "../components/ServerCard";
+import { useTilt } from "../hooks/useTilt";
+import { useCountUp } from "../hooks/useCountUp";
 import {
   IconActivity,
   IconChevronRight,
@@ -20,6 +22,7 @@ export function Dashboard() {
   const { user } = useAuth();
   const [servers, setServers] = useState<ServerSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const heroTilt = useTilt<HTMLElement>(2.2, 1.004);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +58,12 @@ export function Dashboard() {
 
   return (
     <div className="container dash flex flex-col gap-[24px] rise">
-      <section className="hero relative overflow-hidden flex items-center gap-5 sm:gap-[30px] p-5 sm:p-[34px] rounded-[24px] border border-border bg-[radial-gradient(760px_420px_at_86%_50%,rgba(59,130,246,0.22)_0%,rgba(139,92,246,0.10)_42%,transparent_72%)] bg-gradient-to-b from-[rgba(13,20,36,0.86)] to-[rgba(16,24,46,0.6)] backdrop-blur-[20px] -webkit-backdrop-blur-[20px] shadow-[0_30px_70px_-40px_rgba(0,0,0,0.9)]">
+      <section
+        ref={heroTilt.ref}
+        onPointerMove={heroTilt.onPointerMove}
+        onPointerLeave={heroTilt.onPointerLeave}
+        className="hero tilt-host relative overflow-hidden flex items-center gap-5 sm:gap-[30px] p-5 sm:p-[34px] rounded-[24px] border border-border bg-[radial-gradient(760px_420px_at_86%_50%,rgba(59,130,246,0.22)_0%,rgba(139,92,246,0.10)_42%,transparent_72%)] bg-gradient-to-b from-[rgba(13,20,36,0.86)] to-[rgba(16,24,46,0.6)] backdrop-blur-[20px] shadow-[0_30px_70px_-40px_rgba(0,0,0,0.9)]"
+      >
         <div className="hero-glow absolute inset-[-40%_-10%_auto_auto] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.14)_0%,rgba(59,130,246,0.06)_45%,transparent_72%)] blur-[60px] pointer-events-none" />
         <div className="relative z-10 max-w-[620px]">
           <span className="hero-eyebrow inline-flex items-center gap-[7px] px-[11px] py-[5px] rounded-full border border-brand/22 bg-brand/9 text-[10.5px] font-black tracking-wider uppercase text-sky-300">
@@ -91,6 +99,7 @@ export function Dashboard() {
             ))}
           </span>
         </div>
+        <span className="tilt-glare rounded-[24px]" aria-hidden="true" />
       </section>
 
       <section className="stat-grid grid grid-cols-2 gap-[10px] sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] sm:gap-[14px]">
@@ -101,7 +110,7 @@ export function Dashboard() {
       </section>
 
       <section className="dash-section flex flex-col">
-        <header className="section-head flex items-flex-end justify-between gap-[16px] mb-[16px]">
+        <header className="section-head flex items-end justify-between gap-[16px] mb-[16px]">
           <div>
             <h2 className="section-title text-[19px] font-bold">Your servers</h2>
             <p className="mt-[4px] text-[12.5px] text-text-3">{servers === null ? "Loading fleet…" : `${stats.total} server${stats.total === 1 ? "" : "s"} assigned to you`}</p>
@@ -113,11 +122,11 @@ export function Dashboard() {
         </header>
 
         {!servers ? (
-          <div className="page-loading flex flex-col items-center justify-center gap-[14px] min-h-[46vh] text-text-3 text-[13px]">
-            <div className="spinner" />
+          <div className="server-grid grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-[18px]" aria-busy="true" aria-label="Loading servers">
+            {[0, 1, 2].map((i) => <ServerCardSkeleton key={i} />)}
           </div>
         ) : servers.length === 0 ? (
-          <div className="card empty-card flex flex-col items-center text-center gap-[10px] p-[52px] p-[24px]">
+          <div className="card empty-card flex flex-col items-center text-center gap-[10px] px-[24px] py-[44px]">
             <span className="empty-art relative w-[84px] h-[84px] grid place-items-center rounded-[24px] bg-brand/7 border border-brand/22 mb-[6px]">
               <IconServer size={34} className="text-brand" />
               <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-cyan-400/35 drop-shadow-[0_0_6px_rgba(34,211,238,0.35)] animate-[spin_18s_linear_infinite]" />
@@ -149,14 +158,39 @@ export function Dashboard() {
 }
 
 function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: "cyan" | "green" | "slate" | "violet" }) {
+  const shown = useCountUp(value);
+  const tilt = useTilt<HTMLElement>(3.5, 1.015);
   return (
-    <article className={`stat-tile relative overflow-hidden flex items-center gap-[13px] px-[16px] py-[18px] rounded-[18px] border border-border bg-surface backdrop-blur-[16px] -webkit-backdrop-blur-[16px] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group hover:-translate-y-[3px] hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)] tone-${tone}`}>
+    <article
+      ref={tilt.ref}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className={`stat-tile tilt-host relative overflow-hidden flex items-center gap-[13px] px-[16px] py-[18px] rounded-[18px] border border-border bg-surface backdrop-blur-[16px] transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)] tone-${tone}`}
+    >
       <span className={`stat-icon flex-none w-[40px] h-[40px] grid place-items-center rounded-[12px] border border-white/10 bg-white/4 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${tone === "cyan" ? "text-sky-300 bg-brand/11 border-brand/26" : tone === "green" ? "text-green-400 bg-green/11 border-green/26" : tone === "slate" ? "text-slate-400 bg-slate/10 border-slate/24" : "text-fuchsia-300 bg-violet/12 border-violet/28"}`}>{icon}</span>
       <div className="stat-body flex flex-col leading-[1.2]">
-        <span className="stat-value text-[25px] font-display font-black tracking-[-0.03em]">{value}</span>
+        <span className="stat-value text-[25px] font-display font-black tracking-[-0.03em] tabular-nums">{shown}</span>
         <span className="stat-label mt-[3px] text-[11.5px] font-bold tracking-[0.04em] uppercase text-text-3">{label}</span>
       </div>
       <span className="stat-sheen absolute inset-0 bg-[linear-gradient(120deg,transparent_40%,rgba(255,255,255,0.06)_50%,transparent_60%)] translate-x-[-100%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none group-hover:translate-x-[100%]" />
+      <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
     </article>
+  );
+}
+
+/** Shimmer placeholder shown while the fleet loads. */
+export function ServerCardSkeleton() {
+  return (
+    <div className="relative flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface" aria-hidden="true">
+      <div className="h-[118px] border-b border-border bg-white/4 skeleton-shimmer" />
+      <div className="flex flex-col gap-[13px] p-[16px]">
+        <div className="h-[16px] w-[55%] rounded-md bg-white/6 skeleton-shimmer" />
+        <div className="h-[11px] w-[35%] rounded-md bg-white/5 skeleton-shimmer" />
+        <div className="flex gap-[6px]">
+          <div className="h-[24px] w-[92px] rounded-lg bg-white/4 skeleton-shimmer" />
+          <div className="h-[24px] w-[110px] rounded-lg bg-white/4 skeleton-shimmer" />
+        </div>
+      </div>
+    </div>
   );
 }

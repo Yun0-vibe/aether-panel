@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { api, ApiError, useAuth } from "../auth/AuthContext";
 import type { ServerSummary } from "../auth/AuthContext";
 import { ServerCard } from "../components/ServerCard";
+import { ServerCardSkeleton } from "./Dashboard";
 import { IconSearch, IconServer, IconActivity, IconClose, IconShield } from "../components/Icons";
 
 type Filter = "all" | "online" | "offline";
@@ -56,7 +57,7 @@ export function ServersPage() {
 
   return (
     <div className="container">
-      <header className="page-head row-head flex items-flex-end justify-between gap-[20px] flex-wrap mb-[22px]">
+      <header className="page-head row-head flex items-end justify-between gap-[20px] flex-wrap mb-[22px]">
         <div>
           <h1 className="page-title text-[clamp(26px,3vw,34px)] font-black brand-grad grad-text">Servers</h1>
           <p className="mt-[6px] text-[13.5px] text-text-2">
@@ -88,9 +89,11 @@ export function ServersPage() {
       </header>
 
       {servers === null ? (
-        <div className="page-loading flex flex-col items-center justify-center gap-[14px] min-h-[46vh] text-text-3 text-[13px]"><div className="spinner" /></div>
+        <div className="server-grid grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-[18px]" aria-busy="true" aria-label="Loading servers">
+          {[0, 1, 2, 3].map((i) => <ServerCardSkeleton key={i} />)}
+        </div>
       ) : filtered.length === 0 ? (
-        <div className="card empty-card flex flex-col items-center text-center gap-[10px] p-[52px] p-[24px]">
+        <div className="card empty-card flex flex-col items-center text-center gap-[10px] px-[24px] py-[44px]">
           <span className="empty-art relative w-[84px] h-[84px] grid place-items-center rounded-[24px] bg-brand/7 border border-brand/22 mb-[6px]">
             <IconServer size={32} className="text-brand" />
             <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-cyan-400/35 drop-shadow-[0_0_6px_rgba(34,211,238,0.35)] animate-[spin_18s_linear_infinite]" />
