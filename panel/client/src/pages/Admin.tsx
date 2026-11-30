@@ -727,6 +727,15 @@ export function ServersTab() {
     } catch (e) { toast.pushError(e); }
   }
 
+  async function detect(s: AdminServer) {
+    toast.push(`Detecting startup command for ${s.name}…`, "info");
+    try {
+      const d = await api<{ result?: { command?: string; detected?: boolean } }>(`/api/admin/servers/${encodeURIComponent(s.id)}/detect`, { method: "POST" });
+      toast.push(d.result?.command ? `Startup set to: ${d.result.command}` : "No startup command detected — set one manually", d.result?.command ? "success" : "info");
+      void load();
+    } catch (e) { toast.pushError(e); }
+  }
+
   async function reinstall(s: AdminServer) {
     if (!window.confirm(`Reinstall ${s.name}? This stops the server and runs the egg's install script in a one-shot container. Files in /data are kept.`)) return;
     toast.push("Reinstall started — this can take several minutes…", "info");
@@ -772,6 +781,7 @@ export function ServersTab() {
                     <button className="btn btn-ghost btn-sm" onClick={() => setCloning(s)}>Clone</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => void toggleSuspend(s)}>{s.suspended ? "Unsuspend" : "Suspend"}</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => void reinstall(s)}>Reinstall</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => void detect(s)}>Detect startup</button>
                     <button className="btn btn-red btn-sm" onClick={() => void del(s)}>Delete</button>
                   </td>
                 </tr>
@@ -955,6 +965,7 @@ interface AdminEgg {
   rconPort?: number | null;
   installImage?: string | null;
   installScript?: string | null;
+  startupDetect?: string | null;
   networkMode?: string | null;
 }
 
@@ -1160,6 +1171,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
   const [rconPort, setRconPort] = useState(initial?.rconPort == null ? "" : String(initial.rconPort));
   const [installImage, setInstallImage] = useState(initial?.installImage ?? "");
   const [installScript, setInstallScript] = useState(initial?.installScript ?? "");
+  const [startupDetect, setStartupDetect] = useState(initial?.startupDetect ?? "");
   const [networkMode, setNetworkMode] = useState(initial?.networkMode ?? "");
   const [portsText, setPortsText] = useState((initial?.ports ?? []).map((p) => `${p.port}/${p.protocol}`).join(", "));
   const [envText, setEnvText] = useState(Object.entries(initial?.env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"));
@@ -1181,6 +1193,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
         rconPort: rconPort.trim() === "" ? null : Number(rconPort),
         installImage: installImage.trim() || null,
         installScript: installScript.trim() || null,
+        startupDetect: startupDetect.trim() || null,
         networkMode: networkMode.trim(),
       });
       done();
@@ -1212,6 +1225,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install image (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installImage} onChange={(e) => setInstallImage(e.target.value)} placeholder="node:20-bookworm-slim" /><span className="text-[11px] text-text-3">One-shot container image used by Reinstall.</span></label>
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install script (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installScript} onChange={(e) => setInstallScript(e.target.value)} placeholder="npm install --omit=dev" /><span className="text-[11px] text-text-3">Runs with /data mounted; leaves the game container stopped.</span></label>
       </div>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Startup detection (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={startupDetect} onChange={(e) => setStartupDetect(e.target.value)} placeholder='if [ -f index.js ]; then echo "node index.js"; fi' /><span className="text-[11px] text-text-3">Runs in /data and prints the startup command (server.jar / index.js / main.py).</span></label>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Docker network mode (optional)</span><input className={FIELD} value={networkMode} onChange={(e) => setNetworkMode(e.target.value)} placeholder="bridge / host / my-network" /><span className="text-[11px] text-text-3">Applied when a server is (re)created from this egg. Host networking ignores port bindings.</span></label>
       {err && <FormErrorInline msg={err} />}
       <div className="mt-[2px] flex justify-end gap-[9px]">

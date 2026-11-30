@@ -202,6 +202,8 @@ export interface Egg {
   install_image?: string | null;
   /** Shell command executed inside install_image with /data mounted. */
   install_script?: string | null;
+  /** Shell snippet that prints the detected startup command, Pterodactyl-style. */
+  startup_detect?: string | null;
   /** Docker network mode: "" / "bridge", "host", or a custom network name. */
   network_mode?: string | null;
 }
@@ -223,11 +225,14 @@ const EGG_SEED: Egg[] = [
       { port: 25565, protocol: "tcp" },
       { port: 25575, protocol: "tcp" },
     ]),
-    env: JSON.stringify({ EULA: "TRUE", TYPE: "VANILLA", MEMORY: "1G", MOTD: "Aether Panel", ENABLE_RCON: "TRUE", RCON_PORT: "25575", RCON_PASSWORD: "ChangeMe-Rcon-1" }),
+    env: JSON.stringify({ EULA: "FALSE", TYPE: "VANILLA", MEMORY: "1G", MOTD: "Aether Panel", ENABLE_RCON: "TRUE", RCON_PORT: "25575", RCON_PASSWORD: "ChangeMe-Rcon-1" }),
     memory_mb: 2048,
     cpus: 1,
     sort: 10,
     rcon_port: 25575,
+    install_image: "alpine:3.20",
+    install_script: 'cd /data && if [ ! -f eula.txt ]; then echo "eula=false" > eula.txt; fi',
+    startup_detect: 'if [ -f server.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar server.jar nogui"; elif [ -f paper.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar paper.jar nogui"; elif [ -f fabric-server-launch.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar fabric-server-launch.jar nogui"; elif [ -f forge.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar forge.jar nogui"; fi',
   },
   {
     id: "minecraft-bedrock",
@@ -320,6 +325,7 @@ const EGG_SEED: Egg[] = [
     startup: 'node "$STARTUP_FILE"',
     install_image: "node:20-bookworm-slim",
     install_script: 'cd /data && if [ -f package.json ]; then npm install --omit=dev; fi',
+    startup_detect: 'if [ -f package.json ] && grep -q \'"type"[[:space:]]*:[[:space:]]*"module"\' package.json; then echo "node index.js"; elif [ -f index.js ]; then echo "node index.js"; elif [ -f main.js ]; then echo "node main.js"; elif [ -f bot.js ]; then echo "node bot.js"; elif [ -f app.js ]; then echo "node app.js"; elif [ -f server.js ]; then echo "node server.js"; fi',
   },
   {
     id: "nodejs-app",
@@ -334,6 +340,7 @@ const EGG_SEED: Egg[] = [
     startup: 'cd /data && node "$STARTUP_FILE"',
     install_image: "node:20-bookworm-slim",
     install_script: 'cd /data && if [ -f package.json ]; then npm install --omit=dev; fi',
+    startup_detect: 'if [ -f index.js ]; then echo "node index.js"; elif [ -f main.js ]; then echo "node main.js"; elif [ -f bot.js ]; then echo "node bot.js"; elif [ -f app.js ]; then echo "node app.js"; elif [ -f server.js ]; then echo "node server.js"; elif [ -f package.json ]; then echo "npm start"; fi',
   },
   {
     id: "discord-py",
@@ -348,6 +355,7 @@ const EGG_SEED: Egg[] = [
     startup: 'python "$STARTUP_FILE"',
     install_image: "python:3.12-slim",
     install_script: 'cd /data && if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi',
+    startup_detect: 'if [ -f main.py ]; then echo "python main.py"; elif [ -f bot.py ]; then echo "python bot.py"; elif [ -f app.py ]; then echo "python app.py"; elif [ -f run.py ]; then echo "python run.py"; elif [ -f server.py ]; then echo "python server.py"; fi',
   },
   {
     id: "python-app",
@@ -362,6 +370,7 @@ const EGG_SEED: Egg[] = [
     startup: 'cd /data && python "$STARTUP_FILE"',
     install_image: "python:3.12-slim",
     install_script: 'cd /data && if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi',
+    startup_detect: 'if [ -f main.py ]; then echo "python main.py"; elif [ -f bot.py ]; then echo "python bot.py"; elif [ -f app.py ]; then echo "python app.py"; elif [ -f run.py ]; then echo "python run.py"; elif [ -f server.py ]; then echo "python server.py"; fi',
   },
   {
     id: "nginx-web",
@@ -491,19 +500,20 @@ export function seedEggs() {
                 ? "apps"
                 : "game-servers";
   const ins = db.prepare(
-    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script, startup_detect)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
        image=excluded.image, ports=excluded.ports, env=excluded.env,
        memory_mb=excluded.memory_mb, cpus=excluded.cpus, sort=excluded.sort, nest_id=excluded.nest_id,
        startup=excluded.startup, rcon_port=excluded.rcon_port,
-       install_image=excluded.install_image, install_script=excluded.install_script`,
+       install_image=excluded.install_image, install_script=excluded.install_script,
+       startup_detect=excluded.startup_detect`,
   );
   for (const e of EGG_SEED) {
     const lite = process.env.AETHER_CODESPACES === "true";
     const memory = lite ? Math.min(e.memory_mb, 1024) : e.memory_mb;
     const cpu = lite ? Math.min(e.cpus, 1) : e.cpus;
-    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, memory, cpu, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null, e.install_image ?? null, e.install_script ?? null);
+    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, memory, cpu, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null, e.install_image ?? null, e.install_script ?? null, e.startup_detect ?? null);
   }
 }
 
@@ -535,6 +545,9 @@ try {
 } catch { /* column exists */ }
 try {
   db.exec("ALTER TABLE eggs ADD COLUMN install_script TEXT");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN startup_detect TEXT");
 } catch { /* column exists */ }
 try {
   db.exec("ALTER TABLE eggs ADD COLUMN network_mode TEXT NOT NULL DEFAULT ''");

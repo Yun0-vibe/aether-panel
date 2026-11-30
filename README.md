@@ -16,7 +16,7 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 
 ## Highlights
 
-- **Nests & eggs** — presets grouped into nests (Minecraft, Game Servers, JavaScript, Python, Web, Databases, Apps & Tools). Eggs define the Docker image, ports, env defaults, an optional startup command and an optional RCON port. Import/export eggs as JSON.
+- **Nests & eggs** — presets grouped into nests (Minecraft, Game Servers, JavaScript, Python, Web, Databases, Apps & Tools). Eggs define the Docker image, ports, env defaults, an optional startup command and an optional RCON port. Import/export eggs as JSON. Optional install scripts create initial files (e.g. `eula.txt`) and startup detection picks `server.jar` / `index.js` / `main.py`.
 - **Host anything** — every server is just a container: custom image + startup command + env, so the panel is as good at hosting a database as a Valheim world.
 - **Allocations** — Pterodactyl-style ip:port pools per node. Bulk-create blocks, assign/free them from the admin tab or directly in the creation wizard.
 - **Subusers** — share a server with other panel accounts using per-area permissions (console view/send, power, files, backups, players/RCON).
@@ -32,6 +32,7 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 - **Password reset** — self-service forgot/reset flow over any SMTP server, with one-hour single-use links.
 - **Node transfers & clone** — stream a server's files between daemons (or duplicate it) with allocations reclaimed automatically.
 - **Suspend & reinstall** — stop a server and block power-on, or re-run an egg's install script in a one-shot container.
+- **First-boot install & startup detection** — on first start, the daemon runs the egg install script once (creating files like `eula.txt`), then auto-detects a startup command from uploaded files (`.jar`, `.js`, `.py`). You can also trigger detection from Files or Admin → Servers.
 - **Disk quotas** — per-server limits enforced by the daemon, with live usage bars in the server console.
 - **S3 backups** — copy snapshots to S3/R2/B2/MinIO and restore straight from the bucket.
 - **Webhooks** — signed HMAC-SHA256 activity events to any HTTP endpoint, plus a 2–5 minute uptime heartbeat reporting panel status and node health (nodes can opt out).
@@ -157,6 +158,7 @@ git push -u origin main
 - [x] Two-factor enforced server-wide policy + user API keys
 - [x] Password reset over SMTP + S3 backup targets + signed webhooks
 - [x] Server transfer between nodes + clone, suspend/reinstall, disk quotas, per-server databases
+- [x] First-boot install scripts + automatic startup detection (`.jar` / `.js` / `.py`)
 - [x] Panel TLS, daemon IP allowlists, panel DB backups, live resource updates, Docker network modes
 - [x] Active/passive HA, scoped daemon/SFTP tokens, per-database engine containers
 
@@ -244,6 +246,7 @@ Admin only:
 - `GET/POST/PATCH/DELETE /api/admin/servers(/:id)` — server provisioning (accepts `eggId`, `allocationId`, `env`, `diskLimitMB`)
 - `POST /api/admin/servers/:id/transfer` `{nodeId, allocationId?}` · `POST .../clone` `{name, nodeId?, allocationId?}`
 - `POST /api/admin/servers/:id/suspend` `{suspended}` · `POST .../reinstall` — one-shot install container
+- `POST /api/admin/servers/:id/detect` — run egg startup detection (also available as `POST /api/servers/:id/detect`)
 - `GET/PATCH /api/admin/registration` · `GET/PATCH /api/admin/branding` · `GET/PATCH /api/admin/discord`
 - `GET/PATCH /api/admin/security` — `require2fa` policy · `GET/PATCH /api/admin/smtp` + `POST /api/admin/smtp/test`
 - `GET/PATCH /api/admin/s3` + `POST /api/admin/s3/test` — off-site backups
@@ -253,9 +256,10 @@ Admin only:
 
 ### Panel ↔ Daemon (`http://node:8080/v1/*`, `Authorization: Bearer <token>`)
 
-- `POST   /v1/servers` `{id, name, image, env{}, ports[], hostPort, memoryMB, cpus, command, owner, suspended, diskLimitMB, installImage, installScript, networkMode}`
+- `POST   /v1/servers` `{id, name, image, env{}, ports[], hostPort, memoryMB, cpus, command, owner, suspended, diskLimitMB, installImage, installScript, startupDetect, networkMode}`
 - `POST   /v1/servers/:id/power` `{action: "start"|"stop"|"restart"|"kill"}` (blocked when suspended)
 - `POST   /v1/servers/:id/suspend` `{suspended}` · `POST .../reinstall` — egg install script (one-shot container)
+- `POST   /v1/servers/:id/detect` — run `startupDetect` and store the detected `command`; first power-on runs install/detect automatically
 - `GET    /v1/servers/:id/disk` → `{bytes, files, limitMB}`
 - `GET    /v1/servers/:id/export` → tar.gz stream · `POST .../import` ← tar.gz stream (transfer/clone/S3 restore)
 - `POST   /v1/servers/:id/databases` `{type, name, username, password, action}` — engine provisioning

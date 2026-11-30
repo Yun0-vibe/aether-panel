@@ -119,6 +119,7 @@ func run(token, port string) error {
         mux.Handle("GET /v1/servers/{id}/disk", api.auth(http.HandlerFunc(api.diskUsage)))
         mux.Handle("POST /v1/servers/{id}/suspend", api.auth(http.HandlerFunc(api.suspendServer)))
         mux.Handle("POST /v1/servers/{id}/reinstall", api.auth(http.HandlerFunc(api.reinstallServer)))
+        mux.Handle("POST /v1/servers/{id}/detect", api.auth(http.HandlerFunc(api.serverDetect)))
         mux.Handle("POST /v1/servers/{id}/databases", api.auth(http.HandlerFunc(api.provisionDatabase)))
         mux.Handle("POST /v1/servers/{id}/power", api.auth(http.HandlerFunc(api.powerServer)))
         mux.Handle("POST /v1/servers/{id}/command", api.auth(http.HandlerFunc(api.commandServer)))

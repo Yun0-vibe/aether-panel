@@ -25,6 +25,7 @@ type ServerSpec struct {
 	DiskLimitMB   int    `json:"diskLimitMB,omitempty"`
 	InstallImage  string `json:"installImage,omitempty"`
 	InstallScript string `json:"installScript,omitempty"`
+	StartupDetect string `json:"startupDetect,omitempty"`
 	// Docker network mode: "bridge" (default), "host" or a custom network name.
 	NetworkMode string `json:"networkMode,omitempty"`
 }

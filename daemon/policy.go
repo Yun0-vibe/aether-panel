@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -194,4 +195,152 @@ func (api *daemonAPI) reinstallServer(w http.ResponseWriter, r *http.Request) {
 		"output":      out.String(),
 		"status":      "stopped",
 	})
+}
+
+// serverDetect runs the egg's startup-detect snippet and returns the command it
+// prints. Pterodactyl-style: the panel uses this to fill the startup command
+// after files are uploaded (e.g. picks server.jar / index.js / main.py).
+func (api *daemonAPI) serverDetect(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	spec, ok := api.store.get(id)
+	if !ok {
+		writeErr(w, fmt.Errorf("server not registered: %s", id), http.StatusNotFound)
+		return
+	}
+	if spec.StartupDetect == "" {
+		writeErr(w, fmt.Errorf("this egg has no startup detection configured"), http.StatusBadRequest)
+		return
+	}
+	if api.docker == nil {
+		writeErr(w, fmt.Errorf("docker unavailable"), http.StatusServiceUnavailable)
+		return
+	}
+	if err := os.MkdirAll(api.serverDir(id), 0o755); err != nil {
+		writeErr(w, err, http.StatusInternalServerError)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	code, output, err := api.runScript(ctx, spec, "cd /data && "+spec.StartupDetect, "aether-detect-"+id)
+	if err != nil {
+		writeErr(w, err, http.StatusInternalServerError)
+		return
+	}
+	if code != 0 {
+		writeErr(w, fmt.Errorf("startup detection exited %d: %s", code, output), http.StatusBadRequest)
+		return
+	}
+	command := strings.TrimSpace(output)
+	if command == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "command": "", "detected": false})
+		return
+	}
+	spec.Command = command
+	if err := api.store.put(spec); err != nil {
+		writeErr(w, err, http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "command": command, "detected": true})
+}
+
+// runScript runs one command in a one-shot container with /data mounted.
+// Shared by first-start install and startup detection; no game container is
+// started or stopped here, callers decide that ordering.
+func (api *daemonAPI) runScript(ctx context.Context, spec ServerSpec, script, name string) (int64, string, error) {
+	if err := os.MkdirAll(api.serverDir(spec.ID), 0o755); err != nil {
+		return 1, "", err
+	}
+	img := spec.InstallImage
+	if img == "" {
+		img = spec.Image
+	}
+	pull, err := api.docker.ImagePull(ctx, img, image.PullOptions{})
+	if err != nil {
+		return 1, "", fmt.Errorf("image pull failed: %w", err)
+	}
+	_, _ = io.Copy(io.Discard, pull)
+	pull.Close()
+
+	env := make([]string, 0, len(spec.Env))
+	for k, v := range spec.Env {
+		env = append(env, k+"="+v)
+	}
+	_ = api.docker.ContainerRemove(ctx, name, container.RemoveOptions{Force: true})
+	created, err := api.docker.ContainerCreate(ctx, &container.Config{
+		Image:      img,
+		Cmd:        []string{"/bin/sh", "-c", script},
+		Env:        env,
+		WorkingDir: "/data",
+	}, &container.HostConfig{
+		Binds:         []string{api.serverDir(spec.ID) + ":/data"},
+		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
+		SecurityOpt:   []string{"no-new-privileges:true"},
+	}, nil, nil, name)
+	if err != nil {
+		return 1, "", fmt.Errorf("container create failed: %w", err)
+	}
+	defer api.docker.ContainerRemove(context.Background(), created.ID, container.RemoveOptions{Force: true})
+	if err := api.docker.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
+		return 1, "", fmt.Errorf("container start failed: %w", err)
+	}
+	statusCh, errCh := api.docker.ContainerWait(ctx, created.ID, container.WaitConditionNotRunning)
+	var exitCode int64
+	select {
+	case err := <-errCh:
+		return 1, "", err
+	case status := <-statusCh:
+		exitCode = status.StatusCode
+	case <-ctx.Done():
+		return 1, "", fmt.Errorf("script timed out")
+	}
+	logs, _ := api.docker.ContainerLogs(ctx, created.ID, container.LogsOptions{
+		ShowStdout: true, ShowStderr: true, Tail: "80",
+	})
+	var out bytes.Buffer
+	if logs != nil {
+		var stderr bytes.Buffer
+		raw, _ := io.ReadAll(io.LimitReader(logs, 128<<10))
+		_, _ = stdcopy.StdCopy(&out, &stderr, bytes.NewReader(raw))
+		logs.Close()
+	}
+	return exitCode, out.String(), nil
+}
+
+// prepareFirstStart performs Pterodactyl-style first-boot work: run the egg's
+// install script once (creating eula.txt etc.), then auto-detect a startup
+// command from uploaded files (server.jar / index.js / main.py).
+func (api *daemonAPI) prepareFirstStart(ctx context.Context, spec ServerSpec) (ServerSpec, error) {
+	if spec.InstallScript != "" {
+		marker := filepath.Join(api.serverDir(spec.ID), ".aether-installed")
+		if _, err := os.Stat(marker); os.IsNotExist(err) {
+			_ = api.docker.ContainerStop(ctx, containerName(spec.ID), container.StopOptions{Timeout: new(int)})
+			api.hubs.stop(spec.ID)
+			code, output, err := api.runScript(ctx, spec, spec.InstallScript, "aether-install-"+spec.ID)
+			if err != nil {
+				return spec, fmt.Errorf("first-start install failed: %w", err)
+			}
+			if code != 0 {
+				return spec, fmt.Errorf("first-start install exited %d: %s", code, output)
+			}
+			if err := os.WriteFile(marker, []byte("installed\n"), 0o644); err != nil {
+				return spec, err
+			}
+		}
+	}
+	if spec.Command == "" && spec.StartupDetect != "" {
+		code, output, err := api.runScript(ctx, spec, "cd /data && "+spec.StartupDetect, "aether-detect-"+spec.ID)
+		if err != nil {
+			return spec, fmt.Errorf("startup detection failed: %w", err)
+		}
+		if code != 0 {
+			return spec, fmt.Errorf("startup detection exited %d: %s", code, output)
+		}
+		if command := strings.TrimSpace(output); command != "" {
+			spec.Command = command
+			if err := api.store.put(spec); err != nil {
+				return spec, err
+			}
+		}
+	}
+	return spec, nil
 }

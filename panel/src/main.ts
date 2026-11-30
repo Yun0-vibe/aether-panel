@@ -1484,6 +1484,32 @@ app.get("/api/servers/:id/sftp", async (req, reply) => {
   };
 });
 
+app.post("/api/servers/:id/detect", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!can(access, "files")) return reply.status(403).send({ error: "not your server" });
+  if (user.role !== "admin" && access.level === "subuser") {
+    return reply.status(403).send({ error: "admin only" });
+  }
+  const node = nodeMap().get(s.node_id);
+  if (!node) return reply.status(502).send({ error: "server's node is missing" });
+  try {
+    const res = await daemonFetch(node, `/v1/servers/${s.id}/detect`, {
+      method: "POST",
+      body: "{}",
+    }, 5 * 60_000);
+    const text = await res.text();
+    if (!res.ok) return reply.status(res.status).send({ error: text.slice(0, 500) });
+    logActivity(user, "server.detect", s.name, {}, req.ip);
+    return { ok: true, result: JSON.parse(text) };
+  } catch (err: any) {
+    return reply.status(502).send({ error: `node unreachable: ${err.message}` });
+  }
+});
+
 /* ------------------------------------------------------------ server databases */
 
 interface DatabaseRow {
@@ -1844,6 +1870,7 @@ function eggView(e: Egg) {
     rconPort: e.rcon_port ?? null,
     installImage: e.install_image ?? "",
     installScript: e.install_script ?? "",
+    startupDetect: e.startup_detect ?? "",
     networkMode: e.network_mode ?? "",
     nestName: e.nest_id
       ? (db.prepare("SELECT name FROM nests WHERE id = ?").get(e.nest_id) as Nest | undefined)?.name ?? e.nest_id
@@ -1882,6 +1909,7 @@ function safeEggFields(body: any) {
     rcon_port: rconPort != null && Number.isFinite(rconPort) && validPort(rconPort) ? rconPort : null,
     install_image: body.installImage == null ? null : String(body.installImage).trim().slice(0, 300) || null,
     install_script: body.installScript == null ? null : String(body.installScript).slice(0, 2000) || null,
+    startup_detect: body.startupDetect == null ? null : String(body.startupDetect).slice(0, 2000) || null,
     network_mode: String(body.networkMode ?? "").trim().slice(0, 100),
   };
 }
@@ -1905,9 +1933,9 @@ app.post("/api/admin/eggs", async (req, reply) => {
   }
   const eid = id();
   db.prepare(
-    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script, network_mode)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(eid, fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.network_mode);
+    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script, startup_detect, network_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(eid, fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.startup_detect, fields.network_mode);
   logActivity((req as Authed).user, "egg.create", fields.name, { image: fields.image }, req.ip);
   return reply.status(201).send({ egg: eggView(db.prepare("SELECT * FROM eggs WHERE id = ?").get(eid) as Egg) });
 });
@@ -1932,8 +1960,8 @@ app.patch("/api/admin/eggs/:eid", async (req, reply) => {
   db.prepare(
     `UPDATE eggs SET name = ?, description = ?, image = ?, ports = ?, env = ?,
      memory_mb = ?, cpus = ?, sort = ?, nest_id = ?, startup = ?, rcon_port = ?,
-     install_image = ?, install_script = ?, network_mode = ? WHERE id = ?`,
-  ).run(fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.network_mode, eid);
+     install_image = ?, install_script = ?, startup_detect = ?, network_mode = ? WHERE id = ?`,
+  ).run(fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.startup_detect, fields.network_mode, eid);
   logActivity((req as Authed).user, "egg.update", fields.name, { image: fields.image }, req.ip);
   return { egg: eggView(db.prepare("SELECT * FROM eggs WHERE id = ?").get(eid) as Egg) };
 });
@@ -2071,6 +2099,10 @@ app.post("/api/admin/servers", async (req, reply) => {
     if (body.memoryMB == null) body.memoryMB = egg.memory_mb;
     if (body.cpus == null) body.cpus = egg.cpus;
     if (!body.command && egg.startup) body.command = egg.startup;
+    if (body.installImage === undefined && egg.install_image) body.installImage = egg.install_image;
+    if (body.installScript === undefined && egg.install_script) body.installScript = egg.install_script;
+    if (body.startupDetect === undefined && egg.startup_detect) body.startupDetect = egg.startup_detect;
+    if (body.networkMode === undefined && egg.network_mode) body.networkMode = egg.network_mode;
     body.env = { ...eggEnv, ...userEnv };
     body.egg_id = egg.id;
   }
@@ -2412,6 +2444,34 @@ app.post("/api/admin/servers/:sid/reinstall", async (req, reply) => {
   }
 });
 
+app.post("/api/admin/servers/:sid/detect", async (req, reply) => {
+  if (!requireAdmin(req as Authed, reply)) return;
+  const sid = String((req.params as any).sid);
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get(sid) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const node = nodeMap().get(s.node_id);
+  if (!node) return reply.status(502).send({ error: "server's node is missing" });
+  try {
+    const res = await daemonFetch(node, `/v1/servers/${sid}/detect`, {
+      method: "POST",
+      body: "{}",
+    }, 5 * 60_000);
+    const text = await res.text();
+    if (!res.ok) return reply.status(res.status).send({ error: text.slice(0, 500) });
+    logActivity((req as Authed).user, "server.detect", s.name, {}, req.ip);
+    return { ok: true, result: JSON.parse(text) };
+  } catch (err: any) {
+    return reply.status(502).send({ error: `node unreachable: ${err.message}` });
+  }
+});
+
+async function optionallyRestart(node: Node, sid: string) {
+  await daemonFetch(node, `/v1/servers/${sid}/power`, {
+    method: "POST",
+    body: JSON.stringify({ action: "start" }),
+  }).catch(() => undefined);
+}
+
 /** Duplicate a server's configuration and files onto the same or another node. */
 app.post("/api/admin/servers/:sid/clone", async (req, reply) => {
   if (!requireAdmin(req as Authed, reply)) return;
@@ -2528,13 +2588,6 @@ app.post("/api/admin/servers/:sid/clone", async (req, reply) => {
     clonedFrom: sid,
   });
 });
-
-async function optionallyRestart(node: Node, sid: string) {
-  await daemonFetch(node, `/v1/servers/${sid}/power`, {
-    method: "POST",
-    body: JSON.stringify({ action: "start" }),
-  }).catch(() => undefined);
-}
 
 // ---------------------------------------------------------------- boot
 

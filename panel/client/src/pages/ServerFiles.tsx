@@ -55,6 +55,13 @@ export function FilesTab({ serverId }: { serverId: string }) {
     } catch (e) { setLoadErr(e instanceof ApiError ? e.message : "Failed to load files"); }
   }, [base, dir]);
 
+  async function detectStartup() {
+    try {
+      const d = await api<{ result?: { command?: string } }>(`${base}/detect`, { method: "POST" });
+      toast.push(d.result?.command ? `Startup detected: ${d.result.command}` : "No startup command detected", d.result?.command ? "success" : "info");
+    } catch (e) { toast.pushError(e instanceof ApiError ? e.message : "Detection failed"); }
+  }
+
   async function onUploadPicked(list: FileList | null) {
     if (!list || list.length === 0) return;
     const files = Array.from(list); setUploading(true);
@@ -175,6 +182,7 @@ export function FilesTab({ serverId }: { serverId: string }) {
               <IconPlus size={15} className="flex-none" /> New File</button>
             <button className="btn btn-sm" onClick={() => void newFolder()}><IconPlus size={15} className="flex-none" /> New Folder</button>
             <button className="btn btn-sm" onClick={downloadDir} title="Download this directory as tar.gz"><IconDownload size={15} className="flex-none" /> Download Dir</button>
+            <button className="btn btn-sm" onClick={detectStartup} title="Detect startup command from uploaded files">Detect Startup</button>
           </div>
         </div>
         {loadErr !== null && <div className="files-error p-[16px] text-red-400 text-[13px]">{loadErr}</div>}

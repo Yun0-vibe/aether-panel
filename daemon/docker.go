@@ -203,6 +203,15 @@ func (api *daemonAPI) power(ctx context.Context, id, action string) (string, err
 
 	switch action {
 	case "start", "restart":
+		// Pterodactyl-style first boot: install initial files once, then detect
+		// the startup command before creating the game container.
+		if spec.InstallScript != "" || (spec.Command == "" && spec.StartupDetect != "") {
+			prepared, err := api.prepareFirstStart(ctx, spec)
+			if err != nil {
+				return "", err
+			}
+			spec = prepared
+		}
 		// Make sure the container exists so a plain "start" after daemon
 		// restarts (or after a failed create) still works.
 		if err := api.ensureContainer(ctx, spec); err != nil {

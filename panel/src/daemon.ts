@@ -67,8 +67,8 @@ export function specFromServer(s: Server) {
   }
   const egg = s.egg_id
     ? (db
-        .prepare("SELECT install_image, install_script FROM eggs WHERE id = ?")
-        .get(s.egg_id) as { install_image: string | null; install_script: string | null } | undefined)
+        .prepare("SELECT install_image, install_script, startup_detect FROM eggs WHERE id = ?")
+        .get(s.egg_id) as { install_image: string | null; install_script: string | null; startup_detect: string | null } | undefined)
     : undefined;
   return {
     id: s.id,
@@ -84,6 +84,7 @@ export function specFromServer(s: Server) {
     diskLimitMB: s.disk_limit_mb ?? 0,
     installImage: egg?.install_image || undefined,
     installScript: egg?.install_script || undefined,
+    startupDetect: egg?.startup_detect || undefined,
     networkMode: s.network_mode || undefined,
   };
 }
