@@ -57,10 +57,6 @@ Your machine only needs GitHub — the panel, daemon, and Docker all run in the 
 Everything is automatic: node registration, port forwarding, scoped tokens and low-memory
 presets. You can still change any of it later from the admin panel.
 
-## Hosting without a credit card (students)
-
-See [docs/STUDENT_HOSTING.md](docs/STUDENT_HOSTING.md) — the only reliable no-card VM route left in 2026 is the AWS Free Plan (Oracle/GCP require a card, Azure may not suit you, and the Student Pack no longer includes a VM credit).
-
 ## One-command install (fresh codespace, VPS or box)
 
 ```bash
