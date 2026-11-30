@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { accessFor, can } from "./access.js";
 import { logActivity } from "./activity.js";
 import { requireAuth } from "./auth.js";
-import { daemonFetch, daemonBase } from "./daemon.js";
+import { daemonFetch, daemonBase, daemonAuthHeader } from "./daemon.js";
 import { db, nodeFromRow, type Node, type Server, type User } from "./db.js";
 import { s3Config, s3Enabled, s3Get, s3List, s3ObjectKey, s3Delete, s3Put } from "./s3.js";
 
@@ -289,7 +289,7 @@ export function registerFilesBackups(app: FastifyInstance) {
       const imported = await fetch(`${daemonBase(g.node)}/v1/servers/${g.server.id}/import`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${g.node.token}`,
+          Authorization: daemonAuthHeader(g.node, `/v1/servers/${g.server.id}/import`, "POST"),
           "Content-Type": "application/gzip",
         },
         body: object.body as any,
@@ -362,9 +362,9 @@ export function registerFilesBackups(app: FastifyInstance) {
 
 // Backup create/restore can outlive the general 15s daemon timeout.
 function fetchDaemonLong(node: Node, path: string, method: string): Promise<Response> {
-  return fetch(`http://${node.host}:${node.daemon_port}${path}`, {
+  return fetch(daemonBase(node) + path, {
     method,
-    headers: { Authorization: `Bearer ${node.token}` },
+    headers: { Authorization: daemonAuthHeader(node, path, method) },
     signal: AbortSignal.timeout(900_000),
   });
 }

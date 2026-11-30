@@ -14,6 +14,9 @@ interface Database {
   password: string;
   host: string;
   port: number;
+  engineContainer: string;
+  engineHost: string;
+  enginePort: number;
   createdAt: number;
 }
 
@@ -24,6 +27,7 @@ export function DatabasesTab({ serverId }: { serverId: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [type, setType] = useState<"mysql" | "redis">("mysql");
   const [name, setName] = useState("");
+  const [engineContainer, setEngineContainer] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -38,9 +42,9 @@ export function DatabasesTab({ serverId }: { serverId: string }) {
     e.preventDefault();
     setErr(null); setBusy(true);
     try {
-      const d = await api<{ warning: string | null }>(base, { method: "POST", body: { type, name } });
+      const d = await api<{ warning: string | null }>(base, { method: "POST", body: { type, name, engineContainer } });
       toast.push(d.warning ?? "Database created", d.warning ? "info" : "success");
-      setName(""); await load();
+      setName(""); setEngineContainer(""); await load();
     } catch (e2) {
       setErr(e2 instanceof ApiError ? e2.message : "Create failed");
     } finally { setBusy(false); }
@@ -86,6 +90,11 @@ export function DatabasesTab({ serverId }: { serverId: string }) {
           </label>
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}<IconPlus size={14} className="flex-none" /> Create</button>
         </form>
+        <label className="mt-[12px] flex flex-col gap-[7px]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Engine container override (optional)</span>
+          <input className={FIELD + " font-mono"} value={engineContainer} onChange={(e) => setEngineContainer(e.target.value)} placeholder="e.g. aether-mysql-myapp (leave blank for node default)" />
+          <span className="text-[11px] text-text-3">Provision this database in its own container instead of the node-wide engine.</span>
+        </label>
         {err && <div className="mt-[12px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
         <p className="mt-[12px] rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] leading-[1.55] text-text-3">
           For automatic provisioning set <span className="mono">AETHER_DB_MYSQL_CONTAINER</span> + <span className="mono">AETHER_DB_MYSQL_ROOT_PASSWORD</span> (or <span className="mono">AETHER_DB_REDIS_CONTAINER</span>) on the node daemon. Without them, credentials are still saved and shown here.
@@ -103,7 +112,7 @@ export function DatabasesTab({ serverId }: { serverId: string }) {
                 <tr key={db.id}>
                   <td className="mono font-semibold">{db.name}</td>
                   <td><span className="status-badge badge-blue">{db.type}</span></td>
-                  <td className="mono text-[12px] text-text-2">{db.host}:{db.port}</td>
+                  <td className="mono text-[12px] text-text-2">{db.host}:{db.port}{db.engineContainer && <span className="mt-[3px] block text-[10.5px] text-text-3">container: {db.engineContainer}</span>}</td>
                   <td>
                     <div className="flex flex-col gap-[4px] text-[11.5px]">
                       <span className="flex items-center gap-[6px] mono">{db.username}<button className="text-text-3 hover:text-brand" title="Copy username" onClick={() => void copy(db.username, "Username")}><IconCopy size={12} /></button></span>

@@ -214,9 +214,17 @@ func (api *daemonAPI) auth(next http.Handler) http.Handler {
                         http.Error(w, "forbidden", http.StatusForbidden)
                         return
                 }
-                if r.Header.Get("Authorization") != "Bearer "+api.token {
-                        http.Error(w, "unauthorized", http.StatusUnauthorized)
-                        return
+                token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+                if token != api.token {
+                        claims, ok := verifyScopedToken(token)
+                        if !ok || !scopeAllows(claims.Scopes, requiredScope(r.URL.Path, r.Method)) {
+                                http.Error(w, "unauthorized", http.StatusUnauthorized)
+                                return
+                        }
+                        if claims.Server != "" && !strings.Contains(r.URL.Path, "/"+claims.Server) {
+                                http.Error(w, "forbidden", http.StatusForbidden)
+                                return
+                        }
                 }
                 next.ServeHTTP(w, r)
         })
@@ -234,9 +242,17 @@ func (api *daemonAPI) authWS(next http.Handler) http.Handler {
                         http.Error(w, "forbidden", http.StatusForbidden)
                         return
                 }
-                if r.URL.Query().Get("token") != api.token {
-                        http.Error(w, "unauthorized", http.StatusUnauthorized)
-                        return
+                token := r.URL.Query().Get("token")
+                if token != api.token {
+                        claims, ok := verifyScopedToken(token)
+                        if !ok || !scopeAllows(claims.Scopes, "console") {
+                                http.Error(w, "unauthorized", http.StatusUnauthorized)
+                                return
+                        }
+                        if claims.Server != "" && !strings.Contains(r.URL.Path, "/"+claims.Server) {
+                                http.Error(w, "forbidden", http.StatusForbidden)
+                                return
+                        }
                 }
                 next.ServeHTTP(w, r)
         })

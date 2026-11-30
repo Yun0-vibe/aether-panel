@@ -22,7 +22,7 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 - **Subusers** — share a server with other panel accounts using per-area permissions (console view/send, power, files, backups, players/RCON).
 - **Players & RCON** — Minecraft server with RCON gets a Players tab: live roster, kick/ban, and a full RCON console. Generic RCON eggs work too.
 - **Live stats** — per-server CPU/memory sparklines, node-level Docker stats (containers, cores, RAM) on the admin nodes page.
-- **SFTP** — Wings-style file access on every node (port 2022): username is the server id, password is the node token, sessions are chrooted to that server's directory.
+- **SFTP** — Wings-style file access on every node (port 2022): username is the server id, password is a short-lived scoped token generated in the Files tab (the node token still works as a legacy fallback), sessions are chrooted to that server's directory.
 - **Backups & schedules** — one-off and scheduled tar.gz snapshots with retention, path-escape screened on restore.
 - **Activity log** — who did what, to what, when: logins, power actions, file edits, backups, admin changes. Filterable in the admin portal.
 - **Modern auth** — passwords, passkeys, TOTP (including passwordless TOTP sign-in), step-up reauth for sensitive actions, optional Discord OAuth.
@@ -37,6 +37,8 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 - **Webhooks** — signed HMAC-SHA256 activity events to any HTTP endpoint.
 - **Per-server databases** — generated MySQL/Redis credentials, optionally provisioned in a configured engine container.
 - **Production hardening** — native panel TLS, daemon IP allowlists, live resource updates, panel DB backups with S3 off-site copy, and per-server Docker network modes.
+- **Active/passive HA** — multiple panel instances share one database and elect a leader with an atomic lease; the standby takes over automatically.
+- **Scoped credentials** — short-lived signed tokens for daemon API calls and per-server SFTP logins, so the all-powerful node token is never handed to users.
 
 ## Quick start with GitHub Codespaces (no local setup)
 
@@ -106,9 +108,18 @@ git push -u origin main
   restore/delete, subuser and allocation changes, admin CRUD) is recorded with user, IP and
   detail, capped at 20k rows.
 - **SFTP**: the daemon serves SFTP on port 2022 by default (same as Wings). Login is
-  `<server id>` + the node token; sessions are chrooted to that server's directory, cannot create
+  `<server id>` + a 24-hour scoped token issued by the panel's Files tab (or the node token
+  as a legacy fallback); sessions are chrooted to that server's directory, cannot create
   links or change ownership, and hide daemon metadata. Failed logins are rate-limited per source
   address. Disable with `AETHER_SFTP_PORT=0`.
+- **Scoped daemon tokens**: with `AETHER_SCOPED_TOKENS=true`, the panel signs short-lived
+  HMAC tokens (read/write/files/backups/console/databases/transfer/sftp scopes) using
+  `AETHER_SECRET`; the daemon verifies them locally. The static node token becomes a bootstrap
+  credential only. Set `AETHER_NODE_ID` on each daemon to bind tokens to a node.
+- **High availability**: `AETHER_HA_ENABLED=true` makes panel instances compete for an
+  atomic SQLite leader lease. Only the leader listens and runs schedulers; a standby takes over
+  within ~15 seconds. All instances must share the same `AETHER_DB_FILE` and `uploads/` volume.
+  This is active/passive, not active/active multi-writer.
 - **TLS**: set `AETHER_TLS_CERT` + `AETHER_TLS_KEY` to serve the node API over TLS, or
   `AETHER_ACME_DOMAIN` for auto Let's Encrypt (HTTP-01 challenge on port 80) — the same
   behaviour Wings offers. The panel itself supports TLS with `AETHER_PANEL_TLS_CERT` +
@@ -146,6 +157,7 @@ git push -u origin main
 - [x] Password reset over SMTP + S3 backup targets + signed webhooks
 - [x] Server transfer between nodes + clone, suspend/reinstall, disk quotas, per-server databases
 - [x] Panel TLS, daemon IP allowlists, panel DB backups, live resource updates, Docker network modes
+- [x] Active/passive HA, scoped daemon/SFTP tokens, per-database engine containers
 
 ## Releases
 
@@ -191,10 +203,11 @@ User (owns or shares servers):
 - `WS  /api/servers/:id/console` — view needs `console.view`, sending needs `console.send`
 - `GET /api/servers/:id/stats` — live CPU/RAM relay (needs `console.view`)
 - `GET /api/servers/:id/disk` — usage + quota (needs `files`)
+- `GET /api/servers/:id/sftp` — scoped per-server SFTP username/password (24h, needs `files`)
 - `POST /api/servers/:id/command` `{command}` — stdin line into the container (`console.send`)
 
 Databases (perm `databases`):
-- `GET/POST /api/servers/:id/databases` `{type: "mysql"|"redis", name}` → generated credentials
+- `GET/POST /api/servers/:id/databases` `{type: "mysql"|"redis", name, engineContainer?}` — generated credentials; `engineContainer` provisions that database in its own container
 - `DELETE /api/servers/:id/databases/:dbid` — removes credentials and (if configured) the engine user
 
 Files (perm `files`; ownership enforced, streamed through the panel):
@@ -257,7 +270,8 @@ Admin only:
 Optional environment switches, per node:
 
 - `AETHER_SFTP_PORT` — SFTP listener (default `2022`, same as Wings; `0` disables).
-  Connect with user = `<server id>`, password = `<node token>`; the session is rooted at that
+  Connect with user = `<server id>`, password = the scoped token from the server's Files tab
+  (or the node token as a legacy fallback); the session is rooted at that
   server's directory and shares the panel's path guards.
 - `AETHER_TLS_CERT` + `AETHER_TLS_KEY` — serve the node API over TLS from certificate files.
 - `AETHER_ACME_DOMAIN` — comma-separated hostnames for automatic Let's Encrypt TLS
@@ -269,6 +283,18 @@ Optional environment switches, per node:
 - `AETHER_DB_REDIS_CONTAINER` (+ optional `AETHER_DB_REDIS_PASSWORD`) — same for Redis ACL users.
 - `AETHER_ALLOWED_IPS` — comma-separated IPs/CIDRs permitted to reach the daemon API,
   console WebSocket and SFTP. Use this to restrict the node to your panel's address.
+- `AETHER_SECRET` — must match the panel's app secret so the daemon can verify scoped tokens.
+  Optionally override the verification key with `AETHER_SCOPED_SECRET`.
+- `AETHER_NODE_ID` — optional node identity claimed by scoped tokens; mismatched tokens are rejected.
+
+### Panel environment
+
+- `AETHER_SCOPED_TOKENS=true` — send short-lived scoped tokens instead of the node token to daemons.
+- `AETHER_HA_ENABLED=true` — enable the leader lease; `AETHER_HA_INSTANCE` names this instance.
+  Share `AETHER_DB_FILE` and `uploads/` between all instances (NFS/EFS or a replicated volume).
+- `AETHER_PANEL_TLS_CERT` + `AETHER_PANEL_TLS_KEY` — serve the panel itself over HTTPS.
+- `AETHER_SECRET` — app secret used for encrypted tokens and scoped-token signatures; must be
+  identical across panel instances and daemons when scoped tokens are enabled.
 
 ## Clean rebuild (no containers, pure native toolchain)
 

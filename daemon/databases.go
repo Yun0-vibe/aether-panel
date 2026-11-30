@@ -32,11 +32,12 @@ func (api *daemonAPI) provisionDatabase(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var body struct {
-		Type     string `json:"type"`
-		Name     string `json:"name"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Action   string `json:"action"`
+		Type      string `json:"type"`
+		Name      string `json:"name"`
+		Username  string `json:"username"`
+		Password  string `json:"password"`
+		Action    string `json:"action"`
+		Container string `json:"container"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, err, http.StatusBadRequest)
@@ -95,6 +96,9 @@ func (api *daemonAPI) provisionDatabase(w http.ResponseWriter, r *http.Request) 
 			}
 			cmd = append(cmd, "ACL", "DELUSER", body.Username)
 		}
+	}
+	if body.Container != "" {
+		target = body.Container // per-database engine overrides node-wide default
 	}
 	if target == "" {
 		writeErr(w, fmt.Errorf("%s engine container is not configured on this node", body.Type), http.StatusNotImplemented)

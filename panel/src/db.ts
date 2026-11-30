@@ -141,6 +141,27 @@ CREATE TABLE IF NOT EXISTS server_databases (
 CREATE INDEX IF NOT EXISTS idx_server_databases_server ON server_databases(server_id);
 `);
 
+// Per-database engine override: lets each server use its own MySQL/Redis
+// container instead of one node-wide engine.
+try {
+  db.exec("ALTER TABLE server_databases ADD COLUMN engine_container TEXT NOT NULL DEFAULT ''");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE server_databases ADD COLUMN engine_host TEXT NOT NULL DEFAULT ''");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE server_databases ADD COLUMN engine_port INTEGER NOT NULL DEFAULT 0");
+} catch { /* column exists */ }
+
+// HA leader lease: a single atomic row picks the active panel instance.
+db.exec(`
+CREATE TABLE IF NOT EXISTS ha_leader (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  instance_id TEXT NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+`);
+
 // Existing databases may predate the 2FA / Discord-oauth columns.
 try {
   db.exec("ALTER TABLE users ADD COLUMN totp_secret TEXT");
@@ -563,6 +584,24 @@ export function decryptNodeToken(blob: string): string {
 
 export function maskToken(plaintext: string): string {
   return tokenHint(plaintext);
+}
+
+/** Sign a short-lived, narrowly scoped daemon/SFTP credential. Only the panel
+ *  knows TOKEN_KEY, so a leaked scoped token cannot be turned into a node token. */
+export function signScopedToken(
+  nodeId: string,
+  scopes: string[],
+  opts: { server?: string; ttlMs?: number } = {},
+): string {
+  const payload = {
+    n: nodeId,
+    s: scopes,
+    e: Date.now() + (opts.ttlMs ?? 10 * 60_000),
+    ...(opts.server ? { r: opts.server } : {}),
+  };
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", TOKEN_KEY).update(`as1.${body}`).digest("base64url");
+  return `as1.${body}.${sig}`;
 }
 
 /** Generic app-secret encryption for stored database credentials. */

@@ -341,7 +341,13 @@ func runSFTP(api *daemonAPI, port string) error {
 				return nil, fmt.Errorf("authentication failed")
 			}
 			_, known := api.store.get(meta.User())
-			if !known || subtle.ConstantTimeCompare(password, []byte(api.token)) != 1 {
+			authorized := known && subtle.ConstantTimeCompare(password, []byte(api.token)) == 1
+			if !authorized {
+				claims, ok := verifyScopedToken(string(password))
+				authorized = ok && scopeAllows(claims.Scopes, "sftp") &&
+					(claims.Server == "" || claims.Server == meta.User())
+			}
+			if !authorized {
 				limiter.fail(addr)
 				return nil, fmt.Errorf("authentication failed")
 			}

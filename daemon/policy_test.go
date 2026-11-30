@@ -54,6 +54,21 @@ func TestIPAllowed(t *testing.T) {
 	}
 }
 
+func TestScopeMapping(t *testing.T) {
+	if got := requiredScope("/v1/files/srv/a", "GET"); got != "files:read" {
+		t.Fatalf("files GET scope = %q", got)
+	}
+	if got := requiredScope("/v1/files/srv/a", "POST"); got != "files:write" {
+		t.Fatalf("files POST scope = %q", got)
+	}
+	if got := requiredScope("/v1/ws/srv", "GET"); got != "console" {
+		t.Fatalf("ws scope = %q", got)
+	}
+	if !scopeAllows([]string{"files:read"}, "files:read") || scopeAllows([]string{"read"}, "files:write") {
+		t.Fatal("scopeAllows returned an unexpected result")
+	}
+}
+
 func TestSpecConfigHashChanges(t *testing.T) {
 	base := ServerSpec{ID: "s", Image: "alpine:3", Env: map[string]string{"A": "1"}}
 	changed := base

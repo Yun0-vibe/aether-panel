@@ -19,7 +19,7 @@ import {
   requireAuth,
   verifyPassword,
 } from "./auth.js";
-import { daemonFetch, daemonFetchLong, daemonBase, specFromServer, statuses } from "./daemon.js";
+import { daemonAuthHeader, daemonFetch, daemonFetchLong, daemonBase, specFromServer, statuses } from "./daemon.js";
 import {
   db,
   allNodeRows,
@@ -27,6 +27,7 @@ import {
   encryptNodeToken,
   encryptSecret,
   decryptSecret,
+  signScopedToken,
   maskToken,
   deleteSetting,
   getBranding,
@@ -46,6 +47,7 @@ import { logActivity } from "./activity.js";
 import { rateLimit } from "./ratelimit.js";
 import { registerExtensions } from "./extensions.js";
 import { registerFilesBackups } from "./files-backups.js";
+import { createHaLease } from "./ha.js";
 import { startScheduler } from "./scheduler.js";
 import { newTotpSecret, otpauthUri, verifyTotp } from "./totp.js";
 import { smtpConfig, smtpConfigured, sendMail } from "./mailer.js";
@@ -72,7 +74,6 @@ const app = Fastify({
 app.register(cookie);
 registerFilesBackups(app);
 registerExtensions(app);
-startScheduler();
 
 const id = () => crypto.randomUUID();
 const now = () => Date.now();
@@ -1444,6 +1445,24 @@ app.get("/api/servers/:id/disk", async (req, reply) => {
   }
 });
 
+app.get("/api/servers/:id/sftp", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  if (!can(accessFor(user, s), "files")) return reply.status(403).send({ error: "not your server" });
+  const node = nodeMap().get(s.node_id);
+  if (!node) return reply.status(502).send({ error: "server's node is missing" });
+  const ttlMs = 24 * 60 * 60_000;
+  return {
+    host: databaseHost(node),
+    port: Number(getSetting("sftp_port")) || 2022,
+    username: s.id,
+    password: signScopedToken(node.id, ["sftp"], { server: s.id, ttlMs }),
+    expiresAt: Date.now() + ttlMs,
+  };
+});
+
 /* ------------------------------------------------------------ server databases */
 
 interface DatabaseRow {
@@ -1455,6 +1474,9 @@ interface DatabaseRow {
   password_enc: string;
   host: string;
   port: number;
+  engine_container: string;
+  engine_host: string;
+  engine_port: number;
   created_at: number;
 }
 
@@ -1469,6 +1491,9 @@ function databaseView(row: DatabaseRow) {
     password,
     host: row.host,
     port: row.port,
+    engineContainer: row.engine_container || "",
+    engineHost: row.engine_host || "",
+    enginePort: row.engine_port || 0,
     createdAt: row.created_at,
   };
 }
@@ -1503,7 +1528,10 @@ app.get("/api/servers/:id/databases", async (req, reply) => {
 app.post("/api/servers/:id/databases", async (req, reply) => {
   const g = databaseGuard(req, reply);
   if (!g) return;
-  const body = (req.body ?? {}) as { type?: string; name?: string; username?: string };
+  const body = (req.body ?? {}) as {
+    type?: string; name?: string; username?: string;
+    engineContainer?: string; engineHost?: string; enginePort?: number;
+  };
   const type = body.type === "redis" ? "redis" : body.type === "mysql" ? "mysql" : "";
   if (!type) return reply.status(400).send({ error: "type must be mysql or redis" });
   const name = String(body.name ?? "").trim();
@@ -1522,19 +1550,23 @@ app.post("/api/servers/:id/databases", async (req, reply) => {
     username,
     password_enc: encryptSecret(password),
     host: databaseHost(g.node),
-    port: type === "mysql" ? 3306 : 6379,
+    port: Number(body.enginePort) || (type === "mysql" ? 3306 : 6379),
+    engine_container: String(body.engineContainer ?? "").trim().slice(0, 120),
+    engine_host: String(body.engineHost ?? "").trim().slice(0, 200),
+    engine_port: Number(body.enginePort) || 0,
     created_at: now(),
   };
   db.prepare(
-    `INSERT INTO server_databases (id, server_id, type, name, username, password_enc, host, port, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(row.id, row.server_id, row.type, row.name, row.username, row.password_enc, row.host, row.port, row.created_at);
+    `INSERT INTO server_databases (id, server_id, type, name, username, password_enc, host, port, created_at, engine_container, engine_host, engine_port)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(row.id, row.server_id, row.type, row.name, row.username, row.password_enc, row.host, row.port, row.created_at,
+    row.engine_container, row.engine_host, row.engine_port);
 
   let warning: string | null = null;
   try {
     const res = await daemonFetch(g.node, `/v1/servers/${g.server.id}/databases`, {
       method: "POST",
-      body: JSON.stringify({ type, name, username, password, action: "create" }),
+      body: JSON.stringify({ type, name, username, password, action: "create", container: row.engine_container }),
     }, 120_000);
     if (!res.ok) warning = (await res.text()).slice(0, 300);
   } catch (err: any) {
@@ -1557,7 +1589,7 @@ app.delete("/api/servers/:id/databases/:dbid", async (req, reply) => {
   try {
     const res = await daemonFetch(g.node, `/v1/servers/${g.server.id}/databases`, {
       method: "POST",
-      body: JSON.stringify({ type: row.type, name: row.name, username: row.username, action: "delete" }),
+      body: JSON.stringify({ type: row.type, name: row.name, username: row.username, action: "delete", container: row.engine_container }),
     }, 120_000);
     if (!res.ok) warning = (await res.text()).slice(0, 300);
   } catch (err: any) {
@@ -2266,7 +2298,7 @@ app.post("/api/admin/servers/:sid/transfer", async (req, reply) => {
     const imported = await fetch(`${daemonBase(target)}/v1/servers/${sid}/import`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${target.token}`,
+        Authorization: daemonAuthHeader(target, `/v1/servers/${sid}/import`, "POST"),
         "Content-Type": "application/gzip",
       },
       body: exported.body as any,
@@ -2445,7 +2477,7 @@ app.post("/api/admin/servers/:sid/clone", async (req, reply) => {
     if (!exported.ok || !exported.body) { await rollback(); return reply.status(502).send({ error: `export failed: ${(await exported.text()).slice(0, 300)}` }); }
     const imported = await fetch(`${daemonBase(toNode)}/v1/servers/${newServer.id}/import`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${toNode.token}`, "Content-Type": "application/gzip" },
+      headers: { Authorization: daemonAuthHeader(toNode, `/v1/servers/${newServer.id}/import`, "POST"), "Content-Type": "application/gzip" },
       body: exported.body as any,
       duplex: "half",
       signal: AbortSignal.timeout(900_000),
@@ -2491,9 +2523,50 @@ if (fs.existsSync(clientDist)) {
   });
 }
 
-await app.ready();
-setWsServer(app.server);
-const addr = await app.listen({ host: "0.0.0.0", port });
+let serving = false;
+let servePromise: Promise<void> | null = null;
+let stopped = false;
 
-console.log(`aether panel api listening on ${addr}`);
-console.log(`open the client at http://localhost:${port}${fs.existsSync(clientDist) ? "" : " (dev: client on :5173)"}`);
+async function serve(): Promise<void> {
+  if (servePromise) return servePromise;
+  servePromise = (async () => {
+    await app.ready();
+    setWsServer(app.server);
+    startScheduler();
+    const addr = await app.listen({ host: "0.0.0.0", port });
+    serving = true;
+    console.log(`aether panel api listening on ${addr}`);
+    console.log(`open the client at http://localhost:${port}${fs.existsSync(clientDist) ? "" : " (dev: client on :5173)"}`);
+  })();
+  return servePromise;
+}
+
+if ((process.env.AETHER_HA_ENABLED ?? "").toLowerCase() === "true") {
+  // Active/passive: every instance shares the database file and competes for
+  // the lease. Only the leader listens; standbys take over within ~15 seconds.
+  const instanceId = process.env.AETHER_HA_INSTANCE || `${process.env.HOSTNAME || "aether"}-${crypto.randomUUID().slice(0, 8)}`;
+  const lease = createHaLease(db, instanceId);
+  console.log(`[ha] instance ${instanceId} started — waiting for leader lease`);
+  const tick = async () => {
+    if (stopped) return;
+    try {
+      if (lease.tryAcquire()) {
+        if (!serving) await serve();
+        else lease.heartbeat();
+      } else if (serving) {
+        console.warn("[ha] leadership lost — exiting so the supervisor can restart this instance as standby");
+        stopped = true;
+        lease.release();
+        await app.close();
+        process.exit(0);
+      }
+    } catch (e) {
+      console.error("[ha] lease check failed", e);
+    }
+  };
+  const timer = setInterval(() => void tick(), 2_000);
+  timer.unref?.();
+  await tick();
+} else {
+  await serve();
+}

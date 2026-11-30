@@ -1,8 +1,27 @@
-import { db, type Node, type Server } from "./db.js";
+import { db, signScopedToken, type Node, type Server } from "./db.js";
 
 const TIMEOUT = 15_000;
 /** Status polling must fail fast — an offline node must not freeze the dashboard. */
 const STATUS_TIMEOUT = 3_000;
+
+/** Narrowest scope that can serve a daemon request. Mirrors daemon/scope.go. */
+function scopesFor(path: string, method: string): string[] {
+  if (path.startsWith("/v1/files/")) return [method === "GET" ? "files:read" : "files:write"];
+  if (path.startsWith("/v1/backups/")) return [method === "GET" ? "backups:read" : "backups:write"];
+  if (path.startsWith("/v1/ws/")) return ["console"];
+  if (path.startsWith("/v1/servers/") && path.endsWith("/databases")) return ["databases"];
+  if (path.startsWith("/v1/servers/") && (path.endsWith("/export") || path.endsWith("/import"))) return ["transfer"];
+  if (path.startsWith("/v1/servers/") && method === "GET") return ["read"];
+  return ["write"];
+}
+
+/** Bearer header for a daemon call: scoped when AETHER_SCOPED_TOKENS=true. */
+export function daemonAuthHeader(node: Node, path: string, method = "GET"): string {
+  if (String(process.env.AETHER_SCOPED_TOKENS ?? "").toLowerCase() !== "true") {
+    return `Bearer ${node.token}`;
+  }
+  return `Bearer ${signScopedToken(node.id, scopesFor(path, method))}`;
+}
 
 export function daemonBase(node: Node) {
   // A host that is already a full URL (e.g. a Codespace forward like
@@ -21,7 +40,7 @@ export async function daemonFetch(
     ...init,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${node.token}`,
+      Authorization: daemonAuthHeader(node, path, init.method ?? "GET"),
       ...(init.headers ?? {}),
     },
     signal: AbortSignal.timeout(timeoutMs),

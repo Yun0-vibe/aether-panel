@@ -3,7 +3,7 @@ import { api, ApiError } from "../auth/AuthContext";
 import { useToast } from "../components/Toasts";
 import { ConfirmModal } from "../components/ConfirmModal";
 import type { ConfirmRequest } from "../components/ConfirmModal";
-import { IconUpload, IconDownload, IconPlus, IconFolder, IconFile, IconClose, IconTrash, IconEdit } from "../components/Icons";
+import { IconUpload, IconDownload, IconPlus, IconFolder, IconFile, IconClose, IconTrash, IconEdit, IconCopy, IconServer } from "../components/Icons";
 
 interface FileEntry { name: string; size: number; dir: boolean; mode: string; modTime: string; }
 interface EditorState { path: string; content: string; saved: string; loading: boolean; saving: boolean; err: string | null; }
@@ -29,6 +29,12 @@ export function FilesTab({ serverId }: { serverId: string }) {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [sftp, setSftp] = useState<{ host: string; port: number; username: string; password: string; expiresAt: number } | null>(null);
+
+  useEffect(() => {
+    api<{ host: string; port: number; username: string; password: string; expiresAt: number }>(`${base}/sftp`)
+      .then(setSftp).catch(() => setSftp(null));
+  }, [base]);
 
   useEffect(() => {
     let alive = true; setEntries(null); setLoadErr(null);
@@ -138,6 +144,18 @@ export function FilesTab({ serverId }: { serverId: string }) {
 
   return (
     <>
+      {sftp && (
+        <section className="card flex flex-wrap items-center gap-[12px] px-[14px] py-[11px]">
+          <span className="grid h-[32px] w-[32px] flex-none place-items-center rounded-[9px] border border-brand/30 bg-brand/10 text-brand"><IconServer size={15} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12.5px] font-bold text-white">SFTP access</p>
+            <p className="mono truncate text-[11px] text-text-3">{sftp.host}:{sftp.port} · user <b className="text-text-2">{sftp.username}</b> · password expires {new Date(sftp.expiresAt).toLocaleString()}</p>
+          </div>
+          <button className="btn btn-ghost btn-sm" title="Copy the generated SFTP password" onClick={() => void navigator.clipboard.writeText(sftp.password).then(() => toast.push("SFTP password copied", "success")).catch(() => toast.pushError("Clipboard blocked by the browser"))}>
+            <IconCopy size={13} className="flex-none" /> Copy password
+          </button>
+        </section>
+      )}
       <section className="card table-card files-card overflow-hidden">
         <div className="files-toolbar flex items-center justify-between gap-[14px] px-[14px] py-[14px] border-b border-border bg-white/1 flex-wrap">
           <nav className="path-crumb flex items-center gap-[4px] font-mono text-[12px] text-text-3 flex-wrap">
