@@ -14,17 +14,19 @@ type ServerSpec struct {
 	Env      map[string]string `json:"env,omitempty"`
 	HostPort int               `json:"hostPort,omitempty"`
 	// Ports replaces HostPort when set: fully explicit expose/bind list.
-	Ports []PortSpec `json:"ports,omitempty"`
-	MemoryMB int      `json:"memoryMB,omitempty"`
-	CPUs     float64  `json:"cpus,omitempty"` // fractional cores
-	Command  string   `json:"command,omitempty"` // shell command overriding the image entrypoint
-	Owner    string   `json:"owner,omitempty"`   // panel user id, informational
-	Name     string   `json:"name,omitempty"`
+	Ports    []PortSpec `json:"ports,omitempty"`
+	MemoryMB int        `json:"memoryMB,omitempty"`
+	CPUs     float64    `json:"cpus,omitempty"`    // fractional cores
+	Command  string     `json:"command,omitempty"` // shell command overriding the image entrypoint
+	Owner    string     `json:"owner,omitempty"`   // panel user id, informational
+	Name     string     `json:"name,omitempty"`
 	// Panel policy copied onto the daemon: suspended servers refuse power-on.
-	Suspended   bool   `json:"suspended,omitempty"`
-	DiskLimitMB int    `json:"diskLimitMB,omitempty"`
-	InstallImage string `json:"installImage,omitempty"`
+	Suspended     bool   `json:"suspended,omitempty"`
+	DiskLimitMB   int    `json:"diskLimitMB,omitempty"`
+	InstallImage  string `json:"installImage,omitempty"`
 	InstallScript string `json:"installScript,omitempty"`
+	// Docker network mode: "bridge" (default), "host" or a custom network name.
+	NetworkMode string `json:"networkMode,omitempty"`
 }
 
 // PortSpec is a container port to expose and bind on the host.
@@ -109,6 +111,3 @@ func (s *store) save() error {
 	}
 	return os.WriteFile(s.path, data, 0o600)
 }
-
-
-

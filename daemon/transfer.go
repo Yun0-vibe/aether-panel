@@ -64,7 +64,8 @@ func (api *daemonAPI) serverImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, fmt.Errorf("invalid server id"), http.StatusBadRequest)
 		return
 	}
-	if _, ok := api.store.get(id); !ok {
+	spec, ok := api.store.get(id)
+	if !ok {
 		writeErr(w, fmt.Errorf("server not registered: %s", id), http.StatusNotFound)
 		return
 	}
@@ -94,6 +95,23 @@ func (api *daemonAPI) serverImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	maxBytes := int64(untarLimit)
+	if spec.DiskLimitMB > 0 {
+		maxBytes = int64(spec.DiskLimitMB) << 20
+		if maxBytes > untarLimit {
+			maxBytes = untarLimit
+		}
+		size, err := archiveUncompressedSize(tmp.Name())
+		if err != nil {
+			writeErr(w, err, http.StatusBadRequest)
+			return
+		}
+		if size > maxBytes {
+			writeErr(w, fmt.Errorf("archive exceeds the server's disk quota"), http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
+
 	dest := api.serverDir(id)
 	if err := os.RemoveAll(dest); err != nil {
 		writeErr(w, err, http.StatusInternalServerError)
@@ -103,7 +121,7 @@ func (api *daemonAPI) serverImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	if err := restoreTar(tmp.Name(), dest); err != nil {
+	if err := restoreTarLimit(tmp.Name(), dest, maxBytes); err != nil {
 		writeErr(w, err, http.StatusBadRequest)
 		return
 	}

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { decrypt, deriveKey, encrypt, tokenHint } from "./secretbox.js";
 
-const dbFile =
+export const dbFile =
   process.env.AETHER_DB_FILE ?? path.join(process.cwd(), "data.db");
 fs.mkdirSync(path.dirname(dbFile), { recursive: true });
 
@@ -181,6 +181,8 @@ export interface Egg {
   install_image?: string | null;
   /** Shell command executed inside install_image with /data mounted. */
   install_script?: string | null;
+  /** Docker network mode: "" / "bridge", "host", or a custom network name. */
+  network_mode?: string | null;
 }
 
 export interface Nest {
@@ -510,6 +512,9 @@ try {
 try {
   db.exec("ALTER TABLE eggs ADD COLUMN install_script TEXT");
 } catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN network_mode TEXT NOT NULL DEFAULT ''");
+} catch { /* column exists */ }
 
 // Servers remember the egg they came from (display + RCON resolution).
 try {
@@ -627,6 +632,7 @@ export interface Server {
   egg_id?: string | null;
   suspended?: number | null;
   disk_limit_mb?: number | null;
+  network_mode?: string | null;
 }
 
 // Existing databases may predate the ports column (egg presets send multiple
@@ -657,6 +663,11 @@ try {
 }
 try {
   db.exec("ALTER TABLE servers ADD COLUMN disk_limit_mb INTEGER NOT NULL DEFAULT 0");
+} catch {
+  /* column exists */
+}
+try {
+  db.exec("ALTER TABLE servers ADD COLUMN network_mode TEXT NOT NULL DEFAULT ''");
 } catch {
   /* column exists */
 }

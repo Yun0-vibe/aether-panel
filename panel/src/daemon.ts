@@ -65,6 +65,7 @@ export function specFromServer(s: Server) {
     diskLimitMB: s.disk_limit_mb ?? 0,
     installImage: egg?.install_image || undefined,
     installScript: egg?.install_script || undefined,
+    networkMode: s.network_mode || undefined,
   };
 }
 

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -37,19 +39,71 @@ const containerPrefix = "aether-"
 
 func containerName(id string) string { return containerPrefix + id }
 
-// ensureContainer creates the container for a spec (idempotent: if it already
-// exists, the existing one is reused after removing stale config drift).
+// specConfigHash fingerprints everything that requires a new container.
+// Resource limits are handled separately with a live Docker update, so a
+// memory/CPU change does not needlessly recreate a running game server.
+func specConfigHash(spec ServerSpec) string {
+	fingerprint := struct {
+		Image       string
+		Env         map[string]string
+		Ports       []PortSpec
+		HostPort    int
+		Command     string
+		NetworkMode string
+	}{spec.Image, spec.Env, spec.Ports, spec.HostPort, spec.Command, spec.NetworkMode}
+	raw, _ := json.Marshal(fingerprint)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// ensureContainer creates the container for a spec (idempotent). If the panel
+// changed the image/env/ports/command/network, the container is recreated;
+// memory/CPU changes are applied live. Persistent files live in /data and are
+// untouched by a recreate.
 func (api *daemonAPI) ensureContainer(ctx context.Context, spec ServerSpec) error {
 	name := containerName(spec.ID)
 	inspect, err := api.docker.ContainerInspect(ctx, name)
 	if err == nil {
-		_ = inspect // exists; keep it
+		hash := specConfigHash(spec)
+		if inspect.Config == nil || inspect.Config.Labels["aether.spec-hash"] != hash {
+			// Config drift: stop, replace, and keep the bind-mounted /data.
+			if inspect.State != nil && inspect.State.Running {
+				_ = api.docker.ContainerStop(ctx, name, container.StopOptions{Timeout: new(int)})
+			}
+			api.hubs.stop(spec.ID)
+			if err := api.docker.ContainerRemove(ctx, name, container.RemoveOptions{Force: true}); err != nil {
+				return err
+			}
+			return api.createContainer(ctx, spec)
+		}
+
+		// Resource-only drift: apply without restarting the container.
+		wantMem := int64(0)
+		if spec.MemoryMB > 0 {
+			wantMem = int64(spec.MemoryMB) * 1024 * 1024
+		}
+		wantCPU := int64(0)
+		if spec.CPUs > 0 {
+			wantCPU = int64(spec.CPUs * 1e9)
+		}
+		if inspect.HostConfig == nil || inspect.HostConfig.Memory != wantMem || inspect.HostConfig.NanoCPUs != wantCPU {
+			if _, err := api.docker.ContainerUpdate(ctx, name, container.UpdateConfig{
+				Memory:   wantMem,
+				NanoCPUs: wantCPU,
+			}); err != nil {
+				return fmt.Errorf("resource update failed: %w", err)
+			}
+		}
 		return nil
 	}
 	if !client.IsErrNotFound(err) {
 		return err
 	}
+	return api.createContainer(ctx, spec)
+}
 
+func (api *daemonAPI) createContainer(ctx context.Context, spec ServerSpec) error {
+	name := containerName(spec.ID)
 	// Pull the image first so failures are reported as clear errors.
 	reader, err := api.docker.ImagePull(ctx, spec.Image, image.PullOptions{})
 	if err != nil {
@@ -71,19 +125,35 @@ func (api *daemonAPI) ensureContainer(ctx context.Context, spec ServerSpec) erro
 		AttachStderr: true,
 		Tty:          false,
 		OpenStdin:    true,
+		Labels:       map[string]string{"aether.spec-hash": specConfigHash(spec)},
 	}
 	if spec.Command != "" {
 		cfg.Cmd = []string{"/bin/sh", "-c", spec.Command}
 	}
 	ports := effectivePorts(spec)
 
+	network := "bridge"
+	if spec.NetworkMode != "" {
+		network = spec.NetworkMode
+	}
 	hostCfg := &container.HostConfig{
-		NetworkMode: "bridge",
+		NetworkMode: container.NetworkMode(network),
 		RestartPolicy: container.RestartPolicy{
 			Name: container.RestartPolicyDisabled,
 		},
 		PortBindings: nat.PortMap{},
 		SecurityOpt:  []string{"no-new-privileges:true"},
+	}
+	// Host networking publishes ports directly; explicit bindings do not apply.
+	if network != "host" {
+		if cfg.ExposedPorts == nil {
+			cfg.ExposedPorts = nat.PortSet{}
+		}
+		for _, ps := range ports {
+			p := nat.Port(fmt.Sprintf("%d/%s", ps.Port, ps.Protocol))
+			cfg.ExposedPorts[p] = struct{}{}
+			hostCfg.PortBindings[p] = []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: fmt.Sprint(ps.Port)}}
+		}
 	}
 	// Persistent world/config storage mounted at /data inside the container.
 	serverDir := api.serverDir(spec.ID)
@@ -96,14 +166,6 @@ func (api *daemonAPI) ensureContainer(ctx context.Context, spec ServerSpec) erro
 	}
 	if spec.CPUs > 0 {
 		hostCfg.NanoCPUs = int64(spec.CPUs * 1e9)
-	}
-	if cfg.ExposedPorts == nil {
-		cfg.ExposedPorts = nat.PortSet{}
-	}
-	for _, ps := range ports {
-		p := nat.Port(fmt.Sprintf("%d/%s", ps.Port, ps.Protocol))
-		cfg.ExposedPorts[p] = struct{}{}
-		hostCfg.PortBindings[p] = []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: fmt.Sprint(ps.Port)}}
 	}
 
 	created, err := api.docker.ContainerCreate(ctx, cfg, hostCfg, nil, nil, name)
@@ -276,6 +338,3 @@ func (api *daemonAPI) statsSnapshot(ctx context.Context, id string) (containerSt
 	out.Pids = int(st.PidsStats.Current)
 	return out, nil
 }
-
-
-

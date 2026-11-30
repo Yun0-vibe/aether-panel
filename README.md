@@ -36,6 +36,7 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 - **S3 backups** — copy snapshots to S3/R2/B2/MinIO and restore straight from the bucket.
 - **Webhooks** — signed HMAC-SHA256 activity events to any HTTP endpoint.
 - **Per-server databases** — generated MySQL/Redis credentials, optionally provisioned in a configured engine container.
+- **Production hardening** — native panel TLS, daemon IP allowlists, live resource updates, panel DB backups with S3 off-site copy, and per-server Docker network modes.
 
 ## Quick start with GitHub Codespaces (no local setup)
 
@@ -110,7 +111,16 @@ git push -u origin main
   address. Disable with `AETHER_SFTP_PORT=0`.
 - **TLS**: set `AETHER_TLS_CERT` + `AETHER_TLS_KEY` to serve the node API over TLS, or
   `AETHER_ACME_DOMAIN` for auto Let's Encrypt (HTTP-01 challenge on port 80) — the same
-  behaviour Wings offers.
+  behaviour Wings offers. The panel itself supports TLS with `AETHER_PANEL_TLS_CERT` +
+  `AETHER_PANEL_TLS_KEY` (and marks session cookies `Secure` when TLS is active).
+- **Daemon network access**: `AETHER_ALLOWED_IPS` restricts the HTTP API, console WebSocket
+  and SFTP to a comma-separated list of IPs/CIDRs. Leave unset only on trusted networks.
+- **Panel database backups**: SQLite online backups can run automatically on a schedule,
+  retained with a configurable cap and optionally copied to the S3 bucket under `system/aether-db/`.
+- **Resource changes apply live**: memory/CPU edits use Docker's update API; image, env,
+  ports, command or network changes recreate the container while preserving `/data`.
+- **Disk quotas cover restores too**: local backup restores, node transfers, clones and
+  S3 restores are measured before extraction and rejected if they exceed the quota.
 - **Two-factor policy**: `require_2fa` blocks every page except account/auth routes for users without TOTP or a passkey; API keys bypass the gate (they are already a credential). The admin enabling the policy must have a second factor enrolled.
 - **API keys**: only a SHA-256 hash is stored; plaintext is returned once. A password reset revokes all of a user's keys and sessions.
 - **Password reset**: one-hour, single-use, hashed tokens sent over SMTP (implicit TLS or STARTTLS); reset requests never reveal whether an email exists.
@@ -135,7 +145,7 @@ git push -u origin main
 - [x] Two-factor enforced server-wide policy + user API keys
 - [x] Password reset over SMTP + S3 backup targets + signed webhooks
 - [x] Server transfer between nodes + clone, suspend/reinstall, disk quotas, per-server databases
-- [ ] Per-egg docker networking modes (host networks, custom bridges)
+- [x] Panel TLS, daemon IP allowlists, panel DB backups, live resource updates, Docker network modes
 
 ## Releases
 
@@ -153,8 +163,8 @@ Issues and PRs welcome — the CI workflow builds `daemon` (Go), `panel` (Node/T
 `panel/client` (React) on every push, so make sure all three pass locally:
 
 ```bash
-cd daemon && go build . && go vet ./...
-cd panel && npm run build
+cd daemon && go build . && go vet ./... && go test ./...
+cd panel && npm run build && npm test
 cd panel/client && npm run build
 ```
 
@@ -224,10 +234,11 @@ Admin only:
 - `GET/PATCH /api/admin/security` — `require2fa` policy · `GET/PATCH /api/admin/smtp` + `POST /api/admin/smtp/test`
 - `GET/PATCH /api/admin/s3` + `POST /api/admin/s3/test` — off-site backups
 - `GET/PATCH /api/admin/webhooks` + `POST /api/admin/webhooks/test` — signed event delivery
+- `GET/PATCH /api/admin/database-backup` + `POST /api/admin/database-backup/run` — SQLite snapshots
 
 ### Panel ↔ Daemon (`http://node:8080/v1/*`, `Authorization: Bearer <token>`)
 
-- `POST   /v1/servers` `{id, name, image, env{}, ports[], hostPort, memoryMB, cpus, command, owner, suspended, diskLimitMB, installImage, installScript}`
+- `POST   /v1/servers` `{id, name, image, env{}, ports[], hostPort, memoryMB, cpus, command, owner, suspended, diskLimitMB, installImage, installScript, networkMode}`
 - `POST   /v1/servers/:id/power` `{action: "start"|"stop"|"restart"|"kill"}` (blocked when suspended)
 - `POST   /v1/servers/:id/suspend` `{suspended}` · `POST .../reinstall` — egg install script (one-shot container)
 - `GET    /v1/servers/:id/disk` → `{bytes, files, limitMB}`
@@ -256,6 +267,8 @@ Optional environment switches, per node:
   provision MySQL/MariaDB databases created in the panel (optional; without it the panel still
   stores the generated credentials).
 - `AETHER_DB_REDIS_CONTAINER` (+ optional `AETHER_DB_REDIS_PASSWORD`) — same for Redis ACL users.
+- `AETHER_ALLOWED_IPS` — comma-separated IPs/CIDRs permitted to reach the daemon API,
+  console WebSocket and SFTP. Use this to restrict the node to your panel's address.
 
 ## Clean rebuild (no containers, pure native toolchain)
 

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getSetting } from "./db.js";
+import { eventMatches } from "./webhook-match.js";
 
 /**
  * Outbound webhooks. Every activity-log entry can be mirrored to an HTTP
@@ -27,17 +28,6 @@ export function webhookConfig(): WebhookConfig {
 }
 
 export const webhookEnabled = (): boolean => webhookConfig().configured;
-
-function eventMatches(action: string, events: string): boolean {
-  return events
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .some((pattern) => {
-      const re = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i");
-      return re.test(action);
-    });
-}
 
 function signature(secret: string, body: string): string {
   return `sha256=${crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;

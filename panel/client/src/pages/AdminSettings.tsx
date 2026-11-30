@@ -41,6 +41,11 @@ function OkBox({ msg }: { msg: string | null }) {
 interface SecurityState { require2fa: boolean; smtpConfigured: boolean; s3Configured: boolean; webhookConfigured: boolean; }
 interface SmtpState { host: string; port: number; secure: boolean; user: string; from: string; hasPassword: boolean; configured: boolean; }
 interface WebhookState { url: string; secret: string; events: string; configured: boolean; }
+interface DbBackupState {
+  enabled: boolean; everyHours: number; keep: number; uploadToS3: boolean;
+  dir: string; s3Configured: boolean;
+  archives: Array<{ name: string; sizeBytes: number; createdAt: number }>;
+}
 interface S3State {
   endpoint: string; region: string; bucket: string; accessKey: string; hasSecret: boolean;
   prefix: string; pathStyle: boolean; configured: boolean;
@@ -54,6 +59,7 @@ export function AdminSettings() {
       <SmtpCard />
       <S3Card />
       <WebhookCard />
+      <DatabaseBackupCard />
     </div>
   );
 }
@@ -261,6 +267,80 @@ function S3Card() {
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? <span className="btn-spinner" /> : null} Save storage settings</button>
         </div>
       </form>
+    </section>
+  );
+}
+
+function humanSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = n, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(1)} ${units[i]}`;
+}
+
+function DatabaseBackupCard() {
+  const toast = useToast();
+  const [state, setState] = useState<DbBackupState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api<DbBackupState>("/api/admin/database-backup").then(setState).catch((e) => toast.pushError(e));
+  }, [toast]);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(next: Partial<DbBackupState>) {
+    setErr(null); setBusy(true);
+    try {
+      const d = await api<DbBackupState>("/api/admin/database-backup", { method: "PATCH", body: next });
+      setState(d);
+      toast.push("Database backup settings saved", "success");
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "Save failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function runNow() {
+    setErr(null); setOk(null); setRunning(true);
+    try {
+      const d = await api<{ name: string; sizeBytes: number; uploaded: boolean }>("/api/admin/database-backup/run", { method: "POST" });
+      setOk(`${d.name} created (${humanSize(d.sizeBytes)})${d.uploaded ? " and uploaded to S3" : ""}`);
+      load();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "Backup failed"); }
+    finally { setRunning(false); }
+  }
+
+  return (
+    <section className="card">
+      <CardHead icon={<IconArchive size={17} />} title="Panel database backups" sub="Consistent SQLite snapshots of settings, accounts and server metadata." />
+      <div className="flex flex-wrap items-center gap-[9px]">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void save({ enabled: !state?.enabled })} disabled={busy || !state}>
+          {state?.enabled ? "Disable automatic backups" : "Enable automatic backups"}
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void save({ uploadToS3: !state?.uploadToS3 })} disabled={busy || !state || !state?.s3Configured}>
+          S3 upload: {state?.uploadToS3 ? "on" : "off"}
+        </button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void runNow()} disabled={running}>{running ? <span className="btn-spinner" /> : null} Back up now</button>
+      </div>
+      <div className="mt-[14px] grid grid-cols-1 gap-[12px] sm:grid-cols-2">
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Every (hours)</span><input className={FIELD} type="number" min={1} defaultValue={state?.everyHours ?? 24} key={`h-${state?.everyHours}`} onBlur={(e) => { const v = Number(e.target.value); if (state && v && v !== state.everyHours) void save({ everyHours: v }); }} /></label>
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Keep (archives)</span><input className={FIELD} type="number" min={1} defaultValue={state?.keep ?? 7} key={`k-${state?.keep}`} onBlur={(e) => { const v = Number(e.target.value); if (state && v && v !== state.keep) void save({ keep: v }); }} /></label>
+      </div>
+      <p className="mt-[12px] text-[11px] text-text-3">Stored in <span className="mono break-all">{state?.dir ?? "…"}</span>. Oldest archives beyond the cap are removed automatically.</p>
+      {state?.archives && state.archives.length > 0 && (
+        <div className="mt-[12px] flex flex-col divide-y divide-[rgba(255,255,255,0.06)]">
+          {state.archives.slice(0, 5).map((a) => (
+            <div key={a.name} className="flex items-center justify-between gap-[8px] py-[7px] text-[11.5px]">
+              <span className="mono truncate">{a.name}</span>
+              <span className="flex-none text-text-3">{humanSize(a.sizeBytes)} · {new Date(a.createdAt).toLocaleString()}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <ErrorBox msg={err} />
+      <OkBox msg={ok} />
     </section>
   );
 }

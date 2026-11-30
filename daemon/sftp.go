@@ -334,6 +334,9 @@ func runSFTP(api *daemonAPI, port string) error {
 		ServerVersion: "SSH-2.0-AetherDaemon",
 		PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			addr := meta.RemoteAddr().String()
+			if !ipAllowed(addr) {
+				return nil, fmt.Errorf("authentication failed")
+			}
 			if !limiter.allow(addr) {
 				return nil, fmt.Errorf("authentication failed")
 			}

@@ -181,8 +181,39 @@ func run(token, port string) error {
         return srv.ListenAndServe()
 }
 
+// ipAllowed optionally restricts daemon access to a comma-separated list of
+// IPs or CIDRs (AETHER_ALLOWED_IPS). Empty means allow every client.
+func ipAllowed(remote string) bool {
+        raw := os.Getenv("AETHER_ALLOWED_IPS")
+        if raw == "" {
+                return true
+        }
+        host := remote
+        if h, _, err := net.SplitHostPort(remote); err == nil {
+                host = h
+        }
+        ip := net.ParseIP(host)
+        for _, entry := range strings.Split(raw, ",") {
+                entry = strings.TrimSpace(entry)
+                if entry == "" {
+                        continue
+                }
+                if entry == host {
+                        return true
+                }
+                if _, cidr, err := net.ParseCIDR(entry); err == nil && ip != nil && cidr.Contains(ip) {
+                        return true
+                }
+        }
+        return false
+}
+
 func (api *daemonAPI) auth(next http.Handler) http.Handler {
         return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+                if !ipAllowed(r.RemoteAddr) {
+                        http.Error(w, "forbidden", http.StatusForbidden)
+                        return
+                }
                 if r.Header.Get("Authorization") != "Bearer "+api.token {
                         http.Error(w, "unauthorized", http.StatusUnauthorized)
                         return
@@ -199,6 +230,10 @@ var upgrader = websocket.Upgrader{
 // string (browsers cannot set Authorization headers on websocket connections).
 func (api *daemonAPI) authWS(next http.Handler) http.Handler {
         return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+                if !ipAllowed(r.RemoteAddr) {
+                        http.Error(w, "forbidden", http.StatusForbidden)
+                        return
+                }
                 if r.URL.Query().Get("token") != api.token {
                         http.Error(w, "unauthorized", http.StatusUnauthorized)
                         return

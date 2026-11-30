@@ -27,9 +27,12 @@ export function createSession(reply: FastifyReply, userId: string) {
   db.prepare(
     "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
   ).run(token, userId, expires);
+  const forwarded = String((reply.request.headers["x-forwarded-proto"] as string) ?? "").split(",")[0].trim();
+  const secure = Boolean(process.env.AETHER_PANEL_TLS_CERT) || forwarded === "https";
   reply.setCookie(COOKIE, token, {
     httpOnly: true,
     sameSite: "strict",
+    secure,
     path: "/",
     expires: new Date(expires),
   });

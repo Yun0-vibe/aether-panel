@@ -50,7 +50,8 @@ import { startScheduler } from "./scheduler.js";
 import { newTotpSecret, otpauthUri, verifyTotp } from "./totp.js";
 import { smtpConfig, smtpConfigured, sendMail } from "./mailer.js";
 import { s3Config, s3Enabled, s3Get, s3List, s3Test } from "./s3.js";
-import { DEFAULT_EVENTS, webhookConfig, webhookEnabled, testWebhook } from "./webhooks.js";
+import { webhookConfig, webhookEnabled, testWebhook, DEFAULT_EVENTS } from "./webhooks.js";
+import { backupDatabase, backupDir, dbBackupConfig, saveDbBackupConfig } from "./dbbackup.js";
 import QRCode from "qrcode";
 import {
   generateAuthenticationOptions,
@@ -59,7 +60,15 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 
-const app = Fastify({ logger: false, trustProxy: true });
+const tlsCertFile = process.env.AETHER_PANEL_TLS_CERT;
+const tlsKeyFile = process.env.AETHER_PANEL_TLS_KEY;
+const app = Fastify({
+  logger: false,
+  trustProxy: true,
+  ...(tlsCertFile && tlsKeyFile
+    ? { https: { cert: fs.readFileSync(tlsCertFile), key: fs.readFileSync(tlsKeyFile) } }
+    : {}),
+});
 app.register(cookie);
 registerFilesBackups(app);
 registerExtensions(app);
@@ -1031,6 +1040,7 @@ function serverView(
     lastBackupAt: s.last_backup_at,
     suspended: Boolean(s.suspended),
     diskLimitMB: s.disk_limit_mb ?? 0,
+    networkMode: s.network_mode || "",
     eggId: s.egg_id ?? null,
     eggName: egg?.name ?? null,
     rconPort: egg?.rcon_port ?? null,
@@ -1255,6 +1265,47 @@ app.post("/api/admin/webhooks/test", { preHandler: rateLimit({ name: "webhook-te
     return { ok: true, ...(await testWebhook()) };
   } catch (e) {
     return reply.status(502).send({ error: e instanceof Error ? e.message : "Webhook test failed" });
+  }
+});
+
+/* ------------------------------------------------------------ panel database backups */
+
+app.get("/api/admin/database-backup", async (req, reply) => {
+  if (!requireAdmin(req as Authed, reply)) return;
+  const dir = backupDir();
+  const archives = fs.existsSync(dir)
+    ? fs.readdirSync(dir)
+        .filter((f) => /^aether-.*\.db$/.test(f))
+        .map((f) => {
+          const st = fs.statSync(path.join(dir, f));
+          return { name: f, sizeBytes: st.size, createdAt: st.mtimeMs };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt)
+    : [];
+  return { ...dbBackupConfig(), archives };
+});
+
+app.patch("/api/admin/database-backup", async (req, reply) => {
+  if (!requireAdmin(req as Authed, reply)) return;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const cfg = saveDbBackupConfig({
+    enabled: body.enabled === undefined ? undefined : Boolean(body.enabled),
+    everyHours: body.everyHours === undefined ? undefined : Number(body.everyHours),
+    keep: body.keep === undefined ? undefined : Number(body.keep),
+    uploadToS3: body.uploadToS3 === undefined ? undefined : Boolean(body.uploadToS3),
+  });
+  logActivity((req as Authed).user, "admin.db_backup_update", "panel database", { enabled: cfg.enabled, everyHours: cfg.everyHours }, req.ip);
+  return cfg;
+});
+
+app.post("/api/admin/database-backup/run", { preHandler: rateLimit({ name: "db-backup", max: 5, windowMs: 60_000 }) }, async (req, reply) => {
+  if (!requireAdmin(req as Authed, reply)) return;
+  try {
+    const result = await backupDatabase();
+    logActivity((req as Authed).user, "admin.db_backup", result.name, { sizeBytes: result.sizeBytes, uploaded: result.uploaded }, req.ip);
+    return result;
+  } catch (e) {
+    return reply.status(502).send({ error: e instanceof Error ? e.message : "Database backup failed" });
   }
 });
 
@@ -1734,6 +1785,7 @@ function eggView(e: Egg) {
     rconPort: e.rcon_port ?? null,
     installImage: e.install_image ?? "",
     installScript: e.install_script ?? "",
+    networkMode: e.network_mode ?? "",
     nestName: e.nest_id
       ? (db.prepare("SELECT name FROM nests WHERE id = ?").get(e.nest_id) as Nest | undefined)?.name ?? e.nest_id
       : null,
@@ -1771,6 +1823,7 @@ function safeEggFields(body: any) {
     rcon_port: rconPort != null && Number.isFinite(rconPort) && validPort(rconPort) ? rconPort : null,
     install_image: body.installImage == null ? null : String(body.installImage).trim().slice(0, 300) || null,
     install_script: body.installScript == null ? null : String(body.installScript).slice(0, 2000) || null,
+    network_mode: String(body.networkMode ?? "").trim().slice(0, 100),
   };
 }
 
@@ -1793,9 +1846,9 @@ app.post("/api/admin/eggs", async (req, reply) => {
   }
   const eid = id();
   db.prepare(
-    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(eid, fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script);
+    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script, network_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(eid, fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.network_mode);
   logActivity((req as Authed).user, "egg.create", fields.name, { image: fields.image }, req.ip);
   return reply.status(201).send({ egg: eggView(db.prepare("SELECT * FROM eggs WHERE id = ?").get(eid) as Egg) });
 });
@@ -1820,8 +1873,8 @@ app.patch("/api/admin/eggs/:eid", async (req, reply) => {
   db.prepare(
     `UPDATE eggs SET name = ?, description = ?, image = ?, ports = ?, env = ?,
      memory_mb = ?, cpus = ?, sort = ?, nest_id = ?, startup = ?, rcon_port = ?,
-     install_image = ?, install_script = ? WHERE id = ?`,
-  ).run(fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, eid);
+     install_image = ?, install_script = ?, network_mode = ? WHERE id = ?`,
+  ).run(fields.name, fields.description, fields.image, fields.ports, fields.env, fields.memory_mb, fields.cpus, fields.sort, fields.nest_id, fields.startup, fields.rcon_port, fields.install_image, fields.install_script, fields.network_mode, eid);
   logActivity((req as Authed).user, "egg.update", fields.name, { image: fields.image }, req.ip);
   return { egg: eggView(db.prepare("SELECT * FROM eggs WHERE id = ?").get(eid) as Egg) };
 });
@@ -1909,6 +1962,7 @@ function parseServerFields(body: any) {
     command: body.command ? String(body.command) : null,
     backup_every_hours: Math.max(0, Math.round(Number(body.backupEveryHours ?? 0))) || 0,
     disk_limit_mb: Math.max(0, Math.round(Number(body.diskLimitMB ?? body.disk_limit_mb ?? 0))) || 0,
+    network_mode: String(body.networkMode ?? body.network_mode ?? "").trim().slice(0, 100),
     egg_id: body.eggId === undefined ? (body.egg_id ?? null) : body.eggId || null,
   };
 }
@@ -1998,8 +2052,8 @@ app.post("/api/admin/servers", async (req, reply) => {
   }
 
   db.prepare(
-    `INSERT INTO servers (id, name, user_id, node_id, image, env, ports, port, memory_mb, cpus, command, created_at, backup_every_hours, last_backup_at, egg_id, suspended, disk_limit_mb)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO servers (id, name, user_id, node_id, image, env, ports, port, memory_mb, cpus, command, created_at, backup_every_hours, last_backup_at, egg_id, suspended, disk_limit_mb, network_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     server.id,
     server.name,
@@ -2018,6 +2072,7 @@ app.post("/api/admin/servers", async (req, reply) => {
     server.egg_id ?? null,
     0,
     server.disk_limit_mb ?? 0,
+    server.network_mode ?? "",
   );
 
   if (allocationId) {
@@ -2066,7 +2121,7 @@ app.patch("/api/admin/servers/:sid", async (req, reply) => {
   db.prepare(
     `UPDATE servers SET name = ?, user_id = ?, node_id = ?, image = ?, env = ?, ports = ?,
      port = ?, memory_mb = ?, cpus = ?, command = ?, backup_every_hours = ?, egg_id = ?,
-     suspended = ?, disk_limit_mb = ? WHERE id = ?`,
+     suspended = ?, disk_limit_mb = ?, network_mode = ? WHERE id = ?`,
   ).run(
     patch.name,
     patch.user_id,
@@ -2082,6 +2137,7 @@ app.patch("/api/admin/servers/:sid", async (req, reply) => {
     patch.egg_id ?? null,
     suspendedPatch,
     patch.disk_limit_mb,
+    patch.network_mode ?? "",
     sid,
   );
   // Push new spec to the (possibly new) node; container recreation is handled by the daemon.
@@ -2356,13 +2412,14 @@ app.post("/api/admin/servers/:sid/clone", async (req, reply) => {
 
   db.prepare(
     `INSERT INTO servers (id, name, user_id, node_id, image, env, ports, port, memory_mb, cpus, command,
-      created_at, backup_every_hours, last_backup_at, egg_id, suspended, disk_limit_mb)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      created_at, backup_every_hours, last_backup_at, egg_id, suspended, disk_limit_mb, network_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     newServer.id, newServer.name, newServer.user_id, newServer.node_id, newServer.image,
     newServer.env, newServer.ports, newServer.port, newServer.memory_mb, newServer.cpus,
     newServer.command, newServer.created_at, newServer.backup_every_hours, null,
     newServer.egg_id ?? null, newServer.suspended ?? 0, newServer.disk_limit_mb ?? 0,
+    newServer.network_mode ?? "",
   );
   if (allocation) db.prepare("UPDATE allocations SET server_id = ? WHERE id = ?").run(newServer.id, allocation.id);
 

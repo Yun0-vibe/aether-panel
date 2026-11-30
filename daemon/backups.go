@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -146,13 +147,30 @@ func (api *daemonAPI) backupRestore(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, http.StatusNotFound)
 		return
 	}
+	spec, _ := api.store.get(id)
+	maxBytes := int64(untarLimit)
+	if spec.DiskLimitMB > 0 {
+		maxBytes = int64(spec.DiskLimitMB) << 20
+		if maxBytes > untarLimit {
+			maxBytes = untarLimit
+		}
+		size, err := archiveUncompressedSize(target)
+		if err != nil {
+			writeErr(w, err, http.StatusBadRequest)
+			return
+		}
+		if size > maxBytes {
+			writeErr(w, fmt.Errorf("archive exceeds the server's disk quota"), http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
 	if api.docker != nil {
 		// Best-effort stop: a running server must not write while we restore.
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		_ = api.docker.ContainerStop(ctx, containerName(id), container.StopOptions{Timeout: new(int)})
 	}
-	if err := restoreTar(target, api.serverDir(id)); err != nil {
+	if err := restoreTarLimit(target, api.serverDir(id), maxBytes); err != nil {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
@@ -213,18 +231,52 @@ func tarDirectory(root, target string) error {
 
 const untarLimit = 8 << 30 // refuse archives claiming more than 8 GiB extracted
 
+func restoreTar(archive, target string) error {
+	return restoreTarLimit(archive, target, untarLimit)
+}
+
+// archiveUncompressedSize sums the declared sizes of all tar members without
+// extracting anything, so a quota breach can be rejected before data is wiped.
+func archiveUncompressedSize(archive string) (int64, error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return 0, err
+	}
+	defer gz.Close()
+	var total int64
+	tr := tar.NewReader(gz)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return total, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		total += hdr.Size
+		if total > untarLimit {
+			return total, errors.New("archive too large to restore")
+		}
+	}
+}
+
 func untarMemberName(name string) (string, error) {
-	name = filepath.ToSlash(name)
+	name = strings.ReplaceAll(name, "\\", "/")
 	name = strings.TrimPrefix(name, "./")
-	clean := filepath.Clean("/" + name) // becomes e.g. /world/level.dat
+	clean := path.Clean("/" + name) // becomes e.g. /world/level.dat
 	if strings.Contains(name, "../") {
 		return "", fmt.Errorf("unsafe path in archive: %s", name)
 	}
 	return strings.TrimPrefix(clean, "/"), nil
 }
 
-// restoreTar extracts archives into the (already cleaned) target directory.
-func restoreTar(archive, target string) error {
+// restoreTarLimit extracts archives into the (already cleaned) target directory.
+func restoreTarLimit(archive, target string, maxBytes int64) error {
 	f, err := os.Open(archive)
 	if err != nil {
 		return err
@@ -248,8 +300,8 @@ func restoreTar(archive, target string) error {
 			return fmt.Errorf("corrupt archive: %w", err)
 		}
 		total += hdr.Size
-		if total > untarLimit {
-			return errors.New("archive too large to restore")
+		if total > maxBytes {
+			return errors.New("archive exceeds the server's disk quota")
 		}
 		rel, err := untarMemberName(hdr.Name)
 		if err != nil {

@@ -1,5 +1,6 @@
 import { daemonFetch } from "./daemon.js";
 import { db, type Node } from "./db.js";
+import { scheduledBackup } from "./dbbackup.js";
 
 const CHECK_INTERVAL = 60_000; // 1 minute
 
@@ -15,6 +16,12 @@ export function startScheduler() {
 }
 
 async function run() {
+  try {
+    const backup = await scheduledBackup();
+    if (backup) console.log(`[scheduler] panel database backed up (${backup.name}, ${backup.sizeBytes} bytes)`);
+  } catch (e) {
+    console.warn("[scheduler] panel database backup failed", e);
+  }
   const rows = db
     .prepare("SELECT * FROM servers WHERE backup_every_hours > 0")
     .all() as Array<{ id: string; name: string; node_id: string; backup_every_hours: number; last_backup_at: number | null }>;

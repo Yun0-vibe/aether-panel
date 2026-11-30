@@ -15,7 +15,7 @@ type AdminUser = User;
 interface Node { id: string; name: string; host: string; daemonPort: number; token?: string; token_hint?: string; hasToken?: boolean; }
 interface AdminServer extends Omit<ServerSummary, "node"> {
   env?: Record<string, string>; memoryMB?: number; cpus?: number; ports?: EggPort[];
-  diskLimitMB?: number; suspended?: boolean;
+  diskLimitMB?: number; suspended?: boolean; networkMode?: string;
   node?: { name: string; host: string } | null;
 }
 interface EggPort { port: number; protocol: string; }
@@ -905,11 +905,12 @@ function ServerForm({ initial, onSubmit, done, users, nodes }: { initial?: Admin
   const [memoryMB, setMemoryMB] = useState(String(initial?.memoryMB ?? ""));
   const [cpus, setCpus] = useState(String(initial?.cpus ?? ""));
   const [diskLimitMB, setDiskLimitMB] = useState(String(initial?.diskLimitMB ?? ""));
+  const [networkMode, setNetworkMode] = useState(initial?.networkMode ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(null); setBusy(true);
-    try { await onSubmit({ name, image, userId, nodeId, memoryMB: Number(memoryMB) || undefined, cpus: Number(cpus) || undefined, diskLimitMB: Number(diskLimitMB) || 0 }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save server"); } finally { setBusy(false); }
+    try { await onSubmit({ name, image, userId, nodeId, memoryMB: Number(memoryMB) || undefined, cpus: Number(cpus) || undefined, diskLimitMB: Number(diskLimitMB) || 0, networkMode }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save server"); } finally { setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-[15px]">
@@ -922,6 +923,7 @@ function ServerForm({ initial, onSubmit, done, users, nodes }: { initial?: Admin
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">CPUs</span><input className={FIELD} type="number" value={cpus} onChange={(e) => setCpus(e.target.value)} /></label>
       </div>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Disk limit (MB, 0 = unlimited)</span><input className={FIELD} type="number" min={0} value={diskLimitMB} onChange={(e) => setDiskLimitMB(e.target.value)} /><span className="text-[11px] text-text-3">Enforced by the daemon on file writes and uploads.</span></label>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Docker network mode</span><input className={FIELD} value={networkMode} onChange={(e) => setNetworkMode(e.target.value)} placeholder="bridge / host / my-network" /><span className="text-[11px] text-text-3">Leave blank for the default bridge. Host networking skips port bindings.</span></label>
       <p className="flex items-start gap-[8px] rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] text-text-3"><IconShield size={15} className="mt-[1px] flex-none" /> Ports and environment come from the image defaults. Advanced egg presets arrive in a later update.</p>
       {err && <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
       <div className="mt-[4px] flex justify-end gap-[9px]">
@@ -951,6 +953,7 @@ interface AdminEgg {
   rconPort?: number | null;
   installImage?: string | null;
   installScript?: string | null;
+  networkMode?: string | null;
 }
 
 const ENV_FIELD =
@@ -1155,6 +1158,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
   const [rconPort, setRconPort] = useState(initial?.rconPort == null ? "" : String(initial.rconPort));
   const [installImage, setInstallImage] = useState(initial?.installImage ?? "");
   const [installScript, setInstallScript] = useState(initial?.installScript ?? "");
+  const [networkMode, setNetworkMode] = useState(initial?.networkMode ?? "");
   const [portsText, setPortsText] = useState((initial?.ports ?? []).map((p) => `${p.port}/${p.protocol}`).join(", "));
   const [envText, setEnvText] = useState(Object.entries(initial?.env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"));
   const [busy, setBusy] = useState(false);
@@ -1175,6 +1179,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
         rconPort: rconPort.trim() === "" ? null : Number(rconPort),
         installImage: installImage.trim() || null,
         installScript: installScript.trim() || null,
+        networkMode: networkMode.trim(),
       });
       done();
     } catch (err) {
@@ -1205,6 +1210,7 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install image (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installImage} onChange={(e) => setInstallImage(e.target.value)} placeholder="node:20-bookworm-slim" /><span className="text-[11px] text-text-3">One-shot container image used by Reinstall.</span></label>
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install script (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installScript} onChange={(e) => setInstallScript(e.target.value)} placeholder="npm install --omit=dev" /><span className="text-[11px] text-text-3">Runs with /data mounted; leaves the game container stopped.</span></label>
       </div>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Docker network mode (optional)</span><input className={FIELD} value={networkMode} onChange={(e) => setNetworkMode(e.target.value)} placeholder="bridge / host / my-network" /><span className="text-[11px] text-text-3">Applied when a server is (re)created from this egg. Host networking ignores port bindings.</span></label>
       {err && <FormErrorInline msg={err} />}
       <div className="mt-[2px] flex justify-end gap-[9px]">
         <button type="button" className="btn btn-ghost" onClick={done}>Cancel</button>
