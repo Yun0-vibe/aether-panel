@@ -16,6 +16,7 @@ import {
   IconArchive,
   IconActivity,
   IconSparkle,
+  IconSettings,
 } from "./Icons";
 import { useBranding } from "../brand/BrandContext";
 
@@ -28,6 +29,7 @@ const META: Record<string, { title: string; sub: string }> = {
   "/admin/activity": { title: "Activity", sub: "Audit log of everything that happened" },
   "/admin/branding": { title: "Branding", sub: "Panel name, logo and favicon" },
   "/admin/discord": { title: "Discord sign-in", sub: "OAuth credentials and setup" },
+  "/admin/settings": { title: "Panel settings", sub: "2FA policy, email and S3 storage" },
   "/admin/servers": { title: "Servers", sub: "Every provisioned server" },
 };
 
@@ -124,6 +126,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <NavLink to="/admin/discord" className={linkCls} onClick={() => setNavOpen(false)}>
             <IconDiscord size={18} className="flex-none opacity-80" />
             <span>Discord</span>
+          </NavLink>
+          <NavLink to="/admin/settings" className={linkCls} onClick={() => setNavOpen(false)}>
+            <IconSettings size={18} className="flex-none opacity-80" />
+            <span>Settings</span>
           </NavLink>
 
           <span className="mb-1 mt-4 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-fuchsia-300/60">

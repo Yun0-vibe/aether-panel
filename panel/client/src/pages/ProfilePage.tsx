@@ -3,6 +3,7 @@ import { Fingerprint } from "lucide-react";
 import { useAuth, api, ApiError, type User } from "../auth/AuthContext";
 import {
   IconMail, IconShield, IconKey, IconDiscord, IconCheck, IconUsers, IconLock, IconAlert, IconClose,
+  IconCopy, IconTrash, IconPlus,
 } from "../components/Icons";
 import { RoleBadge } from "../components/RoleBadge";
 import { useToast } from "../components/Toasts";
@@ -60,11 +61,12 @@ const TABS: Array<{ id: ProfileTab; label: string; icon: React.ReactNode; sub: s
 ];
 
 export function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, mfaSetupRequired } = useAuth();
   const toast = useToast();
   const [tab, setTab] = useState<ProfileTab>(() => {
     const h = (window.location.hash || "").replace("#", "") as ProfileTab;
-    return TABS.some((t) => t.id === h) ? h : "profile";
+    if (TABS.some((t) => t.id === h)) return h;
+    return mfaSetupRequired ? "security" : "profile";
   });
   useEffect(() => { window.location.hash = tab; }, [tab]);
 
@@ -320,6 +322,7 @@ function ProfileTabMain({ flash }: { flash: (m: string) => void }) {
 function SecurityTabMain({ flash }: { flash: (m: string) => void }) {
   const { user, setUser } = useAuth();
   const toast = useToast();
+  const { setMfaSetupRequired } = useAuth();
   const [reauthToken, setReauthToken] = useState<string | null>(null);
   const [reauthExp, setReauthExp] = useState(0);
   const [methods, setMethods] = useState<ReauthMethods | null>(null);
@@ -351,6 +354,7 @@ function SecurityTabMain({ flash }: { flash: (m: string) => void }) {
       const attResp = await startRegistration({ optionsJSON: options as never });
       const d = await api<{ reauthToken: string; expiresIn: number }>("/api/account/passkeys/register", { method: "POST", body: { response: attResp }, noRedirect: true });
       unlock(d.reauthToken, d.expiresIn);
+      setMfaSetupRequired(false);
       flash("Passkey added — security unlocked");
     } catch (e) {
       setUnlockErr(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Could not add passkey");
@@ -486,6 +490,7 @@ function SecurityTabMain({ flash }: { flash: (m: string) => void }) {
         <div className="flex flex-col gap-[20px]">
           <TotpCard user={user} setUser={setUser} reauthToken={reauthToken} onVerified={onVerified} />
           <PasskeysCard reauthToken={reauthToken} onReauthRejected={() => { setReauthToken(null); setReauthExp(0); }} onVerified={onVerified} />
+          <ApiKeysCard />
         </div>
       </div>
     </div>
@@ -550,10 +555,118 @@ function PasswordCard({ reauthToken, onReauthRejected, flash }: { reauthToken: s
   );
 }
 
+/* ============ api keys */
+
+interface ApiKeyItem {
+  id: string;
+  name: string;
+  hint: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+function ApiKeysCard() {
+  const toast = useToast();
+  const [keys, setKeys] = useState<ApiKeyItem[] | null>(null);
+  const [name, setName] = useState("");
+  const [created, setCreated] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api<{ keys: ApiKeyItem[] }>("/api/account/api-keys")
+      .then((d) => setKeys(d.keys))
+      .catch((e) => setErr(e instanceof ApiError ? e.message : "Could not load API keys"));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null); setBusy(true);
+    try {
+      const d = await api<{ key: string; apiKey: ApiKeyItem }>("/api/account/api-keys", { method: "POST", body: { name } });
+      setCreated(d.key);
+      setName("");
+      toast.push("API key created", "success");
+      load();
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Could not create the key");
+    } finally { setBusy(false); }
+  }
+
+  async function revoke(k: ApiKeyItem) {
+    if (!window.confirm(`Revoke API key "${k.name}"? Scripts using it will stop working immediately.`)) return;
+    try {
+      await api(`/api/account/api-keys/${encodeURIComponent(k.id)}`, { method: "DELETE" });
+      toast.push("API key revoked", "success");
+      load();
+    } catch (e) { toast.pushError(e); }
+  }
+
+  async function copy() {
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(created);
+      toast.push("API key copied", "success");
+    } catch {
+      toast.pushError("Clipboard blocked by the browser");
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="mb-[16px] flex items-center gap-[10px]">
+        <span className="stat-icon flex h-[34px] w-[34px] flex-none place-items-center rounded-[10px] border border-white/8 bg-white/4 text-sky-300"><IconKey size={16} /></span>
+        <div>
+          <h3 className="text-[15px] font-bold">API keys</h3>
+          <p className="text-[11.5px] text-text-3">Bearer tokens for scripts and integrations. Send as <span className="mono">Authorization: Bearer &lt;key&gt;</span>.</p>
+        </div>
+      </div>
+
+      {created && (
+        <div className="mb-[14px] flex flex-col gap-[8px] rounded-lg border border-green/30 bg-[rgba(52,211,153,0.08)] px-[13px] py-[10px]">
+          <span className="text-[12px] font-semibold text-green-400">Copy this key now — it is shown only once.</span>
+          <div className="flex items-center gap-[8px]">
+            <code className="mono min-w-0 flex-1 break-all rounded-md border border-border bg-[rgba(0,0,0,0.3)] px-[9px] py-[7px] text-[11.5px] text-text-2">{created}</code>
+            <button type="button" className="btn btn-ghost btn-sm btn-icon-text" onClick={() => void copy()}><IconCopy size={13} className="flex-none" /> Copy</button>
+          </div>
+          <button type="button" className="self-start text-[11px] font-semibold text-text-3 hover:text-white" onClick={() => setCreated(null)}>I saved it — hide</button>
+        </div>
+      )}
+
+      <form onSubmit={create} className="flex flex-wrap items-end gap-[9px]">
+        <label className="flex min-w-[180px] flex-1 flex-col gap-[7px]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Key name</span>
+          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. backup script" required maxLength={60} />
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}<IconPlus size={14} className="flex-none" /> Create key</button>
+      </form>
+      <FormError msg={err} />
+
+      <div className="mt-[14px] flex flex-col divide-y divide-[rgba(255,255,255,0.06)]">
+        {keys?.length === 0 && <p className="py-[10px] text-[12px] text-text-3">No API keys yet.</p>}
+        {keys?.map((k) => (
+          <div key={k.id} className="flex flex-wrap items-center gap-[10px] py-[10px]">
+            <div className="min-w-0 flex-1">
+              <p className="trunc text-[13px] font-semibold text-white">{k.name}</p>
+              <p className="mt-[2px] text-[11px] text-text-3">
+                <span className="mono">{k.hint}</span> · created {new Date(k.createdAt).toLocaleDateString()}
+                {k.lastUsedAt ? ` · last used ${new Date(k.lastUsedAt).toLocaleString()}` : " · never used"}
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm btn-icon-text btn-danger-text" onClick={() => void revoke(k)}><IconTrash size={13} className="flex-none" /> Revoke</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* ============ 2fa */
 
 function TotpCard({ user, setUser, reauthToken, onVerified }: { user: User | null; setUser: (u: User | null) => void; reauthToken: string | null; onVerified?: (token: string, expiresIn: number) => void }) {
   const toast = useToast();
+  const { setMfaSetupRequired } = useAuth();
   const [setup, setSetup] = useState<{ qr: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -577,6 +690,7 @@ function TotpCard({ user, setUser, reauthToken, onVerified }: { user: User | nul
     try {
       const d = await api<{ user: User; reauthToken?: string; expiresIn?: number }>("/api/account/totp/enable", { method: "POST", body: { code }, noRedirect: true });
       setUser(d.user);
+      setMfaSetupRequired(false);
       setSetup(null);
       setCode("");
       toast.push("Two-factor authentication enabled", "success");

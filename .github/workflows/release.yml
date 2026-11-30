@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  daemon-binaries:
+    name: Daemon binaries (${{ matrix.goos }}-${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Build static daemon binary
+        working-directory: daemon
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -ldflags "-s -w" -o "../aether-daemon-${{ matrix.goos }}-${{ matrix.goarch }}" .
+      - name: Package
+        run: |
+          gzip -c "aether-daemon-${{ matrix.goos }}-${{ matrix.goarch }}" \
+            > "aether-daemon-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz"
+          sha256sum "aether-daemon-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" \
+            > "aether-daemon-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daemon-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            aether-daemon-*.tar.gz
+            aether-daemon-*.tar.gz.sha256
+
+  release:
+    name: Attach artifacts to GitHub release
+    needs: daemon-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: release-assets
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

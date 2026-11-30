@@ -7,6 +7,8 @@ Wants=network-online.target docker.service
 ExecStart=/opt/aether/daemon
 Environment=AETHER_TOKEN=CHANGE_ME
 Environment=AETHER_PORT=8080
+# SFTP file access (0 disables; user = server id, password = node token)
+Environment=AETHER_SFTP_PORT=2022
 # config dir for server metadata (%h = daemon user's home)
 Environment=AETHER_CONFIG_DIR=%h/.aether
 Restart=always

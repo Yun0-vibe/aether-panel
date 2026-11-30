@@ -9,5 +9,5 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /daemon .
 FROM alpine:3.20
 RUN apk add --no-cache docker-cli ca-certificates tzdata
 COPY --from=build /daemon /usr/local/bin/daemon
-EXPOSE 8080
+EXPOSE 8080 2022
 ENTRYPOINT ["daemon"]

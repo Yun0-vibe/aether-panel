@@ -25,6 +25,7 @@ const PERM_LABELS: Record<string, { label: string; hint: string }> = {
   files: { label: "File manager", hint: "Browse, edit, upload, delete files" },
   backups: { label: "Backups", hint: "Create, restore and delete archives" },
   rcon: { label: "Players / RCON", hint: "Kick, ban and run RCON commands" },
+  databases: { label: "Databases", hint: "View and manage server databases" },
 };
 
 const ALL_PERMS = Object.keys(PERM_LABELS);

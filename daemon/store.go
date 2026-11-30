@@ -20,6 +20,11 @@ type ServerSpec struct {
 	Command  string   `json:"command,omitempty"` // shell command overriding the image entrypoint
 	Owner    string   `json:"owner,omitempty"`   // panel user id, informational
 	Name     string   `json:"name,omitempty"`
+	// Panel policy copied onto the daemon: suspended servers refuse power-on.
+	Suspended   bool   `json:"suspended,omitempty"`
+	DiskLimitMB int    `json:"diskLimitMB,omitempty"`
+	InstallImage string `json:"installImage,omitempty"`
+	InstallScript string `json:"installScript,omitempty"`
 }
 
 // PortSpec is a container port to expose and bind on the host.
@@ -35,15 +40,21 @@ type store struct {
 	servers map[string]ServerSpec
 }
 
-func newStore() (*store, error) {
+// resolveConfigDir is the parent dir for daemon state (server specs, SFTP
+// host key, ACME cache); AETHER_CONFIG_DIR overrides it.
+func resolveConfigDir() string {
+	if custom := os.Getenv("AETHER_CONFIG_DIR"); custom != "" {
+		return custom
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = "."
 	}
-	if custom := os.Getenv("AETHER_CONFIG_DIR"); custom != "" {
-		dir = custom
-	}
-	path := filepath.Join(dir, "aether", "servers.json")
+	return dir
+}
+
+func newStore() (*store, error) {
+	path := filepath.Join(resolveConfigDir(), "aether", "servers.json")
 
 	s := &store{path: path, servers: map[string]ServerSpec{}}
 	data, err := os.ReadFile(path)

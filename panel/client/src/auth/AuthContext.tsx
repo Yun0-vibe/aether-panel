@@ -19,17 +19,23 @@ interface AuthState {
   user: User | null;
   setUser: (u: User | null) => void;
   loading: boolean;
+  /** True when panel policy forces a second factor this account does not have. */
+  mfaSetupRequired: boolean;
+  setMfaSetupRequired: (v: boolean) => void;
 }
 
 const AuthContext = createContext<AuthState>({
   user: null,
   setUser: () => {},
   loading: true,
+  mfaSetupRequired: false,
+  setMfaSetupRequired: () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mfaSetupRequired, setMfaSetupRequired] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +44,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/auth/me", { credentials: "include" });
         if (res.ok) {
           const data = await res.json();
-          if (!cancelled) setUser(data.user ?? null);
+          if (!cancelled) {
+            setUser(data.user ?? null);
+            setMfaSetupRequired(Boolean(data.mfaSetupRequired));
+          }
         }
       } catch {
         /* ignore network errors on boot */
@@ -52,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading }}>
+    <AuthContext.Provider value={{ user, setUser, loading, mfaSetupRequired, setMfaSetupRequired }}>
       {children}
     </AuthContext.Provider>
   );
@@ -129,6 +138,8 @@ export interface ServerSummary {
   ports?: Array<{ port: number; protocol: string }>;
   memoryMB?: number | null;
   cpus?: number | null;
+  diskLimitMB?: number | null;
+  suspended?: boolean;
   eggId?: string | null;
   eggName?: string | null;
   rconPort?: number | null;

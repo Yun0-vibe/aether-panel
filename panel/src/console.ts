@@ -2,7 +2,8 @@ import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { accessFor, can } from "./access.js";
-import { db, nodeFromRow, type Server } from "./db.js";
+import { hasSecondFactor } from "./auth.js";
+import { db, getSetting, nodeFromRow, type Server } from "./db.js";
 
 let wss: WebSocketServer | null = null;
 
@@ -39,6 +40,9 @@ function authorizeSession(req: IncomingMessage, serverId: string): ConsoleAccess
     )
     .get(token, Date.now()) as { id: string; role: string } | undefined;
   if (!user) return null;
+  if (getSetting("require_2fa") === "true" && !(user as any).authViaApiKey && !hasSecondFactor(user.id)) {
+    return null;
+  }
   const server = db.prepare("SELECT * FROM servers WHERE id = ?").get(serverId) as
     | Server
     | undefined;

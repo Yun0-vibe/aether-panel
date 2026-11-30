@@ -18,6 +18,7 @@ export const SUBUSER_PERMS = [
   "files",
   "backups",
   "rcon",
+  "databases",
 ] as const;
 
 export type SubuserPerm = (typeof SUBUSER_PERMS)[number];
@@ -32,7 +33,7 @@ export interface Access {
   perms: Set<string>;
 }
 
-const FULL = new Set<string>(["console.view", "console.send", "power", "files", "backups", "rcon"]);
+const FULL = new Set<string>(["console.view", "console.send", "power", "files", "backups", "rcon", "databases"]);
 
 export function loadSubuserPerms(serverId: string, userId: string): Set<string> | null {
   const row = db

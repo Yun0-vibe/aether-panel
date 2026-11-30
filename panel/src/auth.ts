@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { db, type User } from "./db.js";
+import { db, getSetting, type User } from "./db.js";
 
 const SESSION_DAYS = 30;
 
@@ -43,7 +43,7 @@ export function destroySession(req: FastifyRequest, reply: FastifyReply) {
   reply.clearCookie(COOKIE, { path: "/" });
 }
 
-// Guard: attaches req.user for valid sessions, else rejects.
+// Guard: attaches req.user for valid sessions (or API keys), else rejects.
 export function requireAuth(req: FastifyRequest, reply: FastifyReply) {
   const user = lookupUser(req);
   if (!user) {
@@ -51,8 +51,42 @@ export function requireAuth(req: FastifyRequest, reply: FastifyReply) {
     return false;
   }
   (req as any).user = user;
+
+  // Two-factor policy: accounts without an authenticator or passkey may still
+  // reach their own account pages (so they can enrol) but nothing else.
+  if (!(req as any).authViaApiKey && getSetting("require_2fa") === "true" && !hasSecondFactor(user.id)) {
+    const url = req.url.split("?")[0];
+    const allow = ["/api/account", "/api/auth", "/api/branding", "/healthz"];
+    if (!allow.some((p) => url === p || url.startsWith(p + "/"))) {
+      reply.status(403).send({
+        error: "two-factor authentication is required — set it up in Profile → Security",
+        mfaSetupRequired: true,
+      });
+      return false;
+    }
+  }
   return true;
 }
+
+/** True when the account has at least one second factor enrolled. */
+export function hasSecondFactor(userId: string): boolean {
+  const row = db.prepare("SELECT totp_enabled FROM users WHERE id = ?").get(userId) as
+    | { totp_enabled: number | null }
+    | undefined;
+  if (row?.totp_enabled) return true;
+  const pk = db.prepare("SELECT COUNT(*) AS c FROM passkeys WHERE user_id = ?").get(userId) as { c: number };
+  return pk.c > 0;
+}
+
+/** API key tokens are `ae_` + 40 hex chars; only the SHA-256 hash is stored. */
+export function hashApiKey(key: string): string {
+  return crypto.createHash("sha256").update(key, "utf8").digest("hex");
+}
+
+export function newApiKey(): string {
+  return `ae_${crypto.randomBytes(20).toString("hex")}`;
+}
+
 
 export function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
   if (!requireAuth(req, reply)) return false;
@@ -66,14 +100,30 @@ export function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
 
 export function lookupUser(req: FastifyRequest): User | null {
   const token = req.cookies[COOKIE];
-  if (!token) return null;
+  if (token) {
+    const row = db
+      .prepare(
+        `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token = ? AND s.expires_at > ?`,
+      )
+      .get(token, Date.now()) as User | undefined;
+    if (row) return row;
+  }
+
+  // API key auth for scripts and integrations.
+  const header = String(req.headers.authorization ?? "");
+  if (!header.startsWith("Bearer ")) return null;
+  const key = header.slice(7).trim();
+  if (!key.startsWith("ae_")) return null;
   const row = db
     .prepare(
-      `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token = ? AND s.expires_at > ?`,
+      `SELECT u.* FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?`,
     )
-    .get(token, Date.now()) as User | undefined;
-  return row ?? null;
+    .get(hashApiKey(key)) as User | undefined;
+  if (!row) return null;
+  (req as any).authViaApiKey = true;
+  db.prepare("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?").run(Date.now(), hashApiKey(key));
+  return row;
 }
 
 export function publicUser(u: User) {

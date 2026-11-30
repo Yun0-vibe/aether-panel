@@ -282,10 +282,9 @@ func restoreTar(archive, target string) error {
 			}
 			out.Close()
 		case tar.TypeSymlink:
-			os.Remove(dest)
-			if err := os.Symlink(filepath.FromSlash(hdr.Linkname), dest); err != nil {
-				continue // tolerate cross-platform symlink failures
-			}
+			// Refuse symlinks: an archive could point one outside the server
+			// directory and a later member would write through it.
+			continue
 		}
 	}
 	return nil

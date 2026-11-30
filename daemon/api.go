@@ -8,11 +8,13 @@ import (
         "net/http"
         "os"
         "path/filepath"
+        "strings"
         "sync"
         "time"
 
         "github.com/docker/docker/client"
         "github.com/gorilla/websocket"
+        "golang.org/x/crypto/acme/autocert"
 )
 
 // attachRunning re-establishes console attach pipelines for containers that
@@ -96,6 +98,14 @@ func run(token, port string) error {
         }
         api.attachRunning()
 
+        // SFTP (Wings-style node file access); a listener failure only costs
+        // SFTP, the HTTP API keeps running.
+        go func() {
+                if err := runSFTP(api, sftpPortEnv()); err != nil {
+                        log.Printf("aether sftp stopped: %v", err)
+                }
+        }()
+
         mux := http.NewServeMux()
         mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
                 w.WriteHeader(http.StatusOK)
@@ -106,10 +116,16 @@ func run(token, port string) error {
         mux.Handle("GET /v1/servers", api.auth(http.HandlerFunc(api.listServers)))
         mux.Handle("GET /v1/servers/{id}", api.auth(http.HandlerFunc(api.getServer)))
         mux.Handle("GET /v1/servers/{id}/stats", api.auth(http.HandlerFunc(api.statsServer)))
+        mux.Handle("GET /v1/servers/{id}/disk", api.auth(http.HandlerFunc(api.diskUsage)))
+        mux.Handle("POST /v1/servers/{id}/suspend", api.auth(http.HandlerFunc(api.suspendServer)))
+        mux.Handle("POST /v1/servers/{id}/reinstall", api.auth(http.HandlerFunc(api.reinstallServer)))
+        mux.Handle("POST /v1/servers/{id}/databases", api.auth(http.HandlerFunc(api.provisionDatabase)))
         mux.Handle("POST /v1/servers/{id}/power", api.auth(http.HandlerFunc(api.powerServer)))
         mux.Handle("POST /v1/servers/{id}/command", api.auth(http.HandlerFunc(api.commandServer)))
         mux.Handle("POST /v1/servers/{id}/rcon", api.auth(http.HandlerFunc(api.rconServer)))
         mux.Handle("DELETE /v1/servers/{id}", api.auth(http.HandlerFunc(api.deleteServer)))
+        mux.Handle("GET /v1/servers/{id}/export", api.auth(http.HandlerFunc(api.serverExport)))
+        mux.Handle("POST /v1/servers/{id}/import", api.auth(http.HandlerFunc(api.serverImport)))
         mux.Handle("GET /v1/ws/{id}", api.authWS(http.HandlerFunc(api.consoleWS)))
         mux.Handle("GET /v1/node/stats", api.auth(http.HandlerFunc(api.nodeStats)))
 
@@ -128,8 +144,41 @@ func run(token, port string) error {
         mux.Handle("POST /v1/backups/{id}/{bid}/restore", api.auth(http.HandlerFunc(api.backupRestore)))
         mux.Handle("DELETE /v1/backups/{id}/{bid}", api.auth(http.HandlerFunc(api.backupDelete)))
 
+        srv := &http.Server{Addr: ":" + port, Handler: mux}
+
+        tlsCert, tlsKey := os.Getenv("AETHER_TLS_CERT"), os.Getenv("AETHER_TLS_KEY")
+        if tlsCert != "" && tlsKey != "" {
+                log.Printf("aether daemon listening on :%s (TLS: %s)", port, tlsCert)
+                return srv.ListenAndServeTLS(tlsCert, tlsKey)
+        }
+
+        if domains := os.Getenv("AETHER_ACME_DOMAIN"); domains != "" {
+                var hosts []string
+                for _, d := range strings.Split(domains, ",") {
+                        if d = strings.TrimSpace(d); d != "" {
+                                hosts = append(hosts, d)
+                        }
+                }
+                cacheDir := os.Getenv("AETHER_ACME_CACHE_DIR")
+                if cacheDir == "" {
+                        cacheDir = filepath.Join(resolveConfigDir(), "aether", "acme")
+                }
+                manager := &autocert.Manager{
+                        Cache:      autocert.DirCache(cacheDir),
+                        Prompt:     autocert.AcceptTOS,
+                        HostPolicy: autocert.HostWhitelist(hosts...),
+                }
+                srv.TLSConfig = manager.TLSConfig()
+                go func() {
+                        log.Println("aether acme http-01 challenge serving on :80")
+                        http.ListenAndServe(":http", manager.HTTPHandler(nil))
+                }()
+                log.Printf("aether daemon listening on :%s (ACME TLS for %s)", port, domains)
+                return srv.ListenAndServeTLS("", "")
+        }
+
         log.Printf("aether daemon listening on :%s", port)
-        return http.ListenAndServe(":"+port, mux)
+        return srv.ListenAndServe()
 }
 
 func (api *daemonAPI) auth(next http.Handler) http.Handler {
@@ -163,3 +212,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
         w.WriteHeader(status)
         json.NewEncoder(w).Encode(v)
 }
+
+
+

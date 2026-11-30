@@ -1,4 +1,4 @@
-import type { Node, Server } from "./db.js";
+import { db, type Node, type Server } from "./db.js";
 
 const TIMEOUT = 15_000;
 /** Status polling must fail fast — an offline node must not freeze the dashboard. */
@@ -28,6 +28,16 @@ export async function daemonFetch(
   });
 }
 
+/** Long-running daemon work (transfers, restores) gets a much larger cap. */
+export function daemonFetchLong(
+  node: Node,
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = 900_000,
+): Promise<Response> {
+  return daemonFetch(node, path, init, timeoutMs);
+}
+
 export function specFromServer(s: Server) {
   let ports: Array<{ port: number; protocol: string }> = [];
   try {
@@ -36,6 +46,11 @@ export function specFromServer(s: Server) {
   } catch {
     /* fall back to legacy single-port spec */
   }
+  const egg = s.egg_id
+    ? (db
+        .prepare("SELECT install_image, install_script FROM eggs WHERE id = ?")
+        .get(s.egg_id) as { install_image: string | null; install_script: string | null } | undefined)
+    : undefined;
   return {
     id: s.id,
     name: s.name,
@@ -46,6 +61,10 @@ export function specFromServer(s: Server) {
     memoryMB: s.memory_mb ?? undefined,
     cpus: s.cpus ?? undefined,
     command: s.command ?? undefined,
+    suspended: Boolean(s.suspended),
+    diskLimitMB: s.disk_limit_mb ?? 0,
+    installImage: egg?.install_image || undefined,
+    installScript: egg?.install_script || undefined,
   };
 }
 

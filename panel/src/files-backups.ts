@@ -3,8 +3,9 @@ import { Readable } from "node:stream";
 import { accessFor, can } from "./access.js";
 import { logActivity } from "./activity.js";
 import { requireAuth } from "./auth.js";
-import { daemonFetch } from "./daemon.js";
+import { daemonFetch, daemonBase } from "./daemon.js";
 import { db, nodeFromRow, type Node, type Server, type User } from "./db.js";
+import { s3Config, s3Enabled, s3Get, s3List, s3ObjectKey, s3Delete, s3Put } from "./s3.js";
 
 type Authed = FastifyRequest & { user: User };
 
@@ -151,7 +152,7 @@ export function registerFilesBackups(app: FastifyInstance) {
   app.get("/api/servers/:id/files/tar", async (req, reply) => {
     const g = await guard(req, reply, "files");
     if (!g) return;
-    const sname = g.server.name.replace([^\w-]/g, "");
+    const sname = g.server.name.replace(/[^\w-]/g, "");
     return pipe(reply, await daemonFetch(
       g.node,
       `/v1/files/${g.server.id}/tar?path=${q(String((req.query as any).path ?? ""))}`,
@@ -204,6 +205,122 @@ export function registerFilesBackups(app: FastifyInstance) {
     );
     logActivity(g.user, "backup.create", g.server.name, {}, req.ip);
     return out;
+  });
+
+  /* ---------------------------------------------------------- S3 backups */
+
+  const validBid = (bid: string) => /^[A-Za-z0-9._-]+$/.test(bid);
+
+  app.get("/api/servers/:id/backups/s3", async (req, reply) => {
+    const g = await guard(req, reply, "backups");
+    if (!g) return;
+    if (!s3Enabled()) return { configured: false, backups: [] };
+    try {
+      const objects = await s3List(g.server.id);
+      return {
+        configured: true,
+        prefix: s3Config()?.prefix ?? "",
+        backups: objects.map((o) => ({
+          id: o.bid,
+          key: o.key,
+          sizeBytes: o.size,
+          createdAt: o.lastModified,
+        })),
+      };
+    } catch (e) {
+      return reply.status(502).send({ error: e instanceof Error ? e.message : "S3 list failed" });
+    }
+  });
+
+  // Upload an existing local backup to the configured bucket.
+  app.post("/api/servers/:id/backups/s3/:bid", async (req, reply) => {
+    const g = await guard(req, reply, "backups");
+    if (!g) return;
+    if (!s3Enabled()) return reply.status(400).send({ error: "S3 is not configured" });
+    const bid = String((req.params as any).bid);
+    if (!validBid(bid)) return reply.status(400).send({ error: "invalid backup id" });
+    const cfg = s3Config();
+    if (!cfg) return reply.status(400).send({ error: "S3 is not configured" });
+    try {
+      const res = await daemonFetch(g.node, `/v1/backups/${g.server.id}/${q(bid)}`, {}, 900_000);
+      if (!res.ok) return reply.status(res.status).send({ error: (await res.text()).slice(0, 300) });
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 2 * 1024 * 1024 * 1024) {
+        return reply.status(413).send({ error: "backup is larger than 2 GB — download it and upload manually" });
+      }
+      await s3Put(s3ObjectKey(cfg, g.server.id, bid), buf);
+      logActivity(g.user, "backup.s3_upload", g.server.name, { backupId: bid, sizeBytes: buf.length }, req.ip);
+      return { uploaded: bid, sizeBytes: buf.length };
+    } catch (e) {
+      return reply.status(502).send({ error: e instanceof Error ? e.message : "S3 upload failed" });
+    }
+  });
+
+  app.get("/api/servers/:id/backups/s3/:bid", async (req, reply) => {
+    const g = await guard(req, reply, "backups");
+    if (!g) return;
+    if (!s3Enabled()) return reply.status(400).send({ error: "S3 is not configured" });
+    const bid = String((req.params as any).bid);
+    if (!validBid(bid)) return reply.status(400).send({ error: "invalid backup id" });
+    const cfg = s3Config();
+    if (!cfg) return reply.status(400).send({ error: "S3 is not configured" });
+    try {
+      const res = await s3Get(s3ObjectKey(cfg, g.server.id, bid));
+      return pipe(reply, res, {
+        "Content-Disposition": `attachment; filename=${JSON.stringify(`${bid}.tar.gz`)}`,
+      });
+    } catch (e) {
+      return reply.status(502).send({ error: e instanceof Error ? e.message : "S3 download failed" });
+    }
+  });
+
+  // Download from S3 and replace the server's data directory (server stopped).
+  app.post("/api/servers/:id/backups/s3/:bid/restore", async (req, reply) => {
+    const g = await guard(req, reply, "backups");
+    if (!g) return;
+    if (!s3Enabled()) return reply.status(400).send({ error: "S3 is not configured" });
+    const bid = String((req.params as any).bid);
+    if (!validBid(bid)) return reply.status(400).send({ error: "invalid backup id" });
+    const cfg = s3Config();
+    if (!cfg) return reply.status(400).send({ error: "S3 is not configured" });
+    try {
+      const object = await s3Get(s3ObjectKey(cfg, g.server.id, bid));
+      if (!object.body) return reply.status(502).send({ error: "S3 returned an empty body" });
+      const imported = await fetch(`${daemonBase(g.node)}/v1/servers/${g.server.id}/import`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${g.node.token}`,
+          "Content-Type": "application/gzip",
+        },
+        body: object.body as any,
+        duplex: "half",
+        signal: AbortSignal.timeout(900_000),
+      } as any);
+      if (!imported.ok) {
+        return reply.status(502).send({ error: (await imported.text()).slice(0, 300) });
+      }
+      logActivity(g.user, "backup.s3_restore", g.server.name, { backupId: bid }, req.ip);
+      return { restored: bid, status: "stopped" };
+    } catch (e) {
+      return reply.status(502).send({ error: e instanceof Error ? e.message : "S3 restore failed" });
+    }
+  });
+
+  app.delete("/api/servers/:id/backups/s3/:bid", async (req, reply) => {
+    const g = await guard(req, reply, "backups");
+    if (!g) return;
+    if (!s3Enabled()) return reply.status(400).send({ error: "S3 is not configured" });
+    const bid = String((req.params as any).bid);
+    if (!validBid(bid)) return reply.status(400).send({ error: "invalid backup id" });
+    const cfg = s3Config();
+    if (!cfg) return reply.status(400).send({ error: "S3 is not configured" });
+    try {
+      await s3Delete(s3ObjectKey(cfg, g.server.id, bid));
+      logActivity(g.user, "backup.s3_delete", g.server.name, { backupId: bid }, req.ip);
+      return { deleted: bid };
+    } catch (e) {
+      return reply.status(502).send({ error: e instanceof Error ? e.message : "S3 delete failed" });
+    }
   });
 
   app.get("/api/servers/:id/backups/:bid", async (req, reply) => {

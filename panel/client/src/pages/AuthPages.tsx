@@ -6,7 +6,7 @@ import type { User } from "../auth/AuthContext";
 import { AetherMark, IconActivity, IconLock, IconMail, IconServer, IconShield } from "../components/Icons";
 import { useBranding } from "../brand/BrandContext";
 
-interface AuthResponse { user: User; }
+interface AuthResponse { user: User; mfaSetupRequired?: boolean; }
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
@@ -18,7 +18,7 @@ export function LoginPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [discordEnabled, setDiscordEnabled] = useState(false);
-  const { setUser } = useAuth();
+  const { setUser, setMfaSetupRequired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/";
@@ -46,7 +46,8 @@ export function LoginPage() {
       if (mfaToken) { body.mfaToken = mfaToken; body.totp = totp; }
       const data = await api<AuthResponse>("/api/auth/login", { method: "POST", body, noRedirect: true });
       setUser(data.user);
-      navigate(from, { replace: true });
+      setMfaSetupRequired(Boolean(data.mfaSetupRequired));
+      navigate(data.mfaSetupRequired ? "/profile" : from, { replace: true });
     } catch (e) {
       const body = e instanceof ApiError ? (e.body as { totpRequired?: boolean; mfaToken?: string } | null) : null;
       if (e instanceof ApiError && e.status === 401 && body?.totpRequired) {
@@ -70,7 +71,8 @@ export function LoginPage() {
       const attResp = await startAuthentication({ optionsJSON: options as never });
       const data = await api<AuthResponse>("/api/auth/passkey/login", { method: "POST", body: { response: attResp }, noRedirect: true });
       setUser(data.user);
-      navigate(from, { replace: true });
+      setMfaSetupRequired(Boolean(data.mfaSetupRequired));
+      navigate(data.mfaSetupRequired ? "/profile" : from, { replace: true });
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Passkey sign-in failed");
     } finally { setBusy(false); }
@@ -110,6 +112,11 @@ export function LoginPage() {
             <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span><div className="field-input-wrap relative flex items-center"><IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
             <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
           </>
+        )}
+        {!mfaToken && !codeMode && (
+          <div className="-mt-[4px] flex justify-end">
+            <Link to="/forgot-password" className="text-[12px] font-semibold text-text-3 transition-colors hover:text-brand">Forgot password?</Link>
+          </div>
         )}
         {!mfaToken && codeMode && (
           <label className="field flex flex-col gap-[7px]">
@@ -204,6 +211,102 @@ export function RegisterPage() {
         <p className="auth-note text-[11.5px] text-text-3 text-center">The first account created becomes the panel administrator.</p>
       </form>
       <p className="auth-alt text-[13px] text-text-3 text-center"><span>Already registered? </span><Link to="/login" className="text-brand font-bold hover:text-sky-300 hover:underline hover:text-underline-offset-[3px] transition-colors duration-150">Sign in</Link></p>
+    </AuthShell>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null); setBusy(true);
+    try {
+      await api("/api/auth/forgot-password", { method: "POST", body: { email }, noRedirect: true });
+      setSent(true);
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Could not send the reset email");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <AuthShell eyebrow="Account recovery" title="Forgot your password?" sub="Enter your account email and we'll send a one-hour reset link.">
+      {sent ? (
+        <div className="flex flex-col gap-[15px] text-center">
+          <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-green/30 bg-[rgba(52,211,153,0.08)] px-[13px] py-[10px] text-left text-[12.5px] text-green-400">
+            <IconMail size={15} className="flex-none" />
+            If an account exists for <b>{email}</b>, a reset link is on its way. Check your spam folder too.
+          </div>
+          <Link to="/login" className="btn btn-ghost btn-block">Back to sign in</Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="auth-form flex flex-col gap-[15px]">
+          <label className="field flex flex-col gap-[7px]">
+            <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">Email address</span>
+            <div className="field-input-wrap relative flex items-center">
+              <IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" />
+              <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" />
+            </div>
+          </label>
+          {err && <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-red/30 bg-red/10 px-[13px] py-[10px] text-[12.5px] text-red-400"><IconShield size={15} className="flex-none" />{err}</div>}
+          <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Sending…" : "Send reset link"}</button>
+          <p className="auth-alt text-center text-[13px] text-text-3"><Link to="/login" className="font-bold text-brand transition-colors hover:text-sky-300">Back to sign in</Link></p>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    if (password !== confirm) { setErr("Passwords do not match"); return; }
+    setBusy(true);
+    try {
+      await api("/api/auth/reset-password", { method: "POST", body: { token, password }, noRedirect: true });
+      setDone(true);
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Could not reset the password");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <AuthShell eyebrow="Account recovery" title="Choose a new password" sub="Your reset link is valid for one hour and can only be used once.">
+      {!token ? (
+        <div className="flex flex-col gap-[15px]">
+          <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-red/30 bg-red/10 px-[13px] py-[10px] text-[12.5px] text-red-400"><IconShield size={15} className="flex-none" />This link is missing its reset token. Request a new email.</div>
+          <Link to="/forgot-password" className="btn btn-ghost btn-block">Request a new link</Link>
+        </div>
+      ) : done ? (
+        <div className="flex flex-col gap-[15px] text-center">
+          <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-green/30 bg-[rgba(52,211,153,0.08)] px-[13px] py-[10px] text-left text-[12.5px] text-green-400"><IconShield size={15} className="flex-none" />Password updated. All other sessions were signed out.</div>
+          <Link to="/login" className="btn btn-primary btn-block">Sign in</Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="auth-form flex flex-col gap-[15px]">
+          <label className="field flex flex-col gap-[7px]">
+            <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">New password</span>
+            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
+          </label>
+          <label className="field flex flex-col gap-[7px]">
+            <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">Confirm password</span>
+            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
+          </label>
+          {err && <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-red/30 bg-red/10 px-[13px] py-[10px] text-[12.5px] text-red-400"><IconShield size={15} className="flex-none" />{err}</div>}
+          <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Updating…" : "Set new password"}</button>
+        </form>
+      )}
     </AuthShell>
   );
 }

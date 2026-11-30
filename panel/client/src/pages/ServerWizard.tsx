@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../auth/AuthContext";
+import { parseEnvText } from "./Admin";
 import { useToast } from "../components/Toasts";
 import {
   IconArrowLeft, IconCheck, IconChevronRight, IconServer, IconUsers, IconLayers,
-  IconRocket, IconCpu, IconMemory, IconAlert,
+  IconRocket, IconCpu, IconMemory, IconAlert, IconGlobe,
 } from "../components/Icons";
 
 interface EggPort { port: number; protocol: string }
@@ -23,6 +24,7 @@ interface Egg {
 interface NestOpt { id: string; name: string }
 interface UserOpt { id: string; email: string }
 interface NodeOpt { id: string; name: string; host: string }
+interface AllocOpt { id: string; port: number; protocol: string; ip: string; alias: string }
 
 const STEPS = ["Game", "Configure", "Review"] as const;
 
@@ -43,6 +45,8 @@ export function ServerWizard() {
     api<{ nodes?: NodeOpt[] }>("/api/admin/nodes").then((d) => setNodes(d.nodes ?? [])).catch(() => {});
   }, []);
 
+  // Free allocations on the selected node — refreshed when the node changes.
+  // (Declared after the nodeId state below; order matters.)
   const [eggId, setEggId] = useState<string | null>(null);
   const [customImage, setCustomImage] = useState("");
   const [name, setName] = useState("");
@@ -50,8 +54,19 @@ export function ServerWizard() {
   const [nodeId, setNodeId] = useState("");
   const [memoryMB, setMemoryMB] = useState("");
   const [cpus, setCpus] = useState("");
+  const [envText, setEnvText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const [allocs, setAllocs] = useState<AllocOpt[] | null>(null);
+  const [allocationId, setAllocationId] = useState("");
+  useEffect(() => {
+    if (!nodeId) { setAllocs(null); setAllocationId(""); return; }
+    setAllocs(null);
+    api<{ allocations?: AllocOpt[] }>(`/api/admin/allocations?nodeId=${encodeURIComponent(nodeId)}&free=1`)
+      .then((d) => setAllocs(d.allocations ?? []))
+      .catch(() => setAllocs([]));
+  }, [nodeId]);
 
   const egg = (eggs ?? []).find((e) => e.id === eggId) ?? null;
 
@@ -59,6 +74,7 @@ export function ServerWizard() {
     setEggId(e.id);
     setMemoryMB(String(e.memoryMB ?? 1024));
     setCpus(String(e.cpus ?? 1));
+    setEnvText(Object.entries(e.env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"));
     if (!name) setName(`${e.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-1`);
   }, [name]);
 
@@ -79,6 +95,8 @@ export function ServerWizard() {
           image: eggId === "custom" ? customImage.trim() : undefined,
           memoryMB: Number(memoryMB) || undefined,
           cpus: Number(cpus) || undefined,
+          env: parseEnvText(envText),
+          allocationId: allocationId || undefined,
         },
       });
       toast.push(`${name} provisioned — image pulling on the node`, "success");
@@ -215,6 +233,31 @@ export function ServerWizard() {
                 <input className={FIELD + " font-mono !text-[12.5px]"} value={customImage} onChange={(e) => setCustomImage(e.target.value)} placeholder="e.g. ghcr.io/pterodactyl/yolks:java_17" />
               </label>
             )}
+            <label className="flex flex-col gap-[7px] lg:col-span-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Allocation (public port)</span>
+              <select className={FIELD} value={allocationId} onChange={(e) => setAllocationId(e.target.value)} disabled={nodeId === ""}>
+                <option value="">None — use the preset ports</option>
+                {allocs === null && nodeId !== "" && <option value="">Loading allocations…</option>}
+                {(allocs ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>{a.port}/{a.protocol} — {a.ip}{a.alias ? ` (${a.alias})` : ""}</option>
+                ))}
+              </select>
+              <span className="text-[11px] text-text-3">
+                Claim a dedicated ip:port from the node's pool (manage blocks under Admin → Allocations). The wizard assigns it on creation.
+              </span>
+            </label>
+            <label className="flex flex-col gap-[7px] lg:col-span-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Environment variables</span>
+              <textarea
+                className="w-full min-h-[120px] resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] font-mono text-[12.5px] leading-[1.7] text-white outline-none transition-all duration-150 focus:border-brand/60"
+                value={envText}
+                onChange={(e) => setEnvText(e.target.value)}
+                placeholder={"EULA=TRUE\nMOTD=my server"}
+              />
+              <span className="text-[11px] text-text-3">
+                Prefilled from the preset — set passwords, tokens and world options here. One KEY=VALUE per line.
+              </span>
+            </label>
           </div>
           {nodes.length === 0 && (
             <p className="mt-[14px] flex items-center gap-[8px] rounded-lg border border-yellow-500/30 bg-[rgba(250,204,21,0.08)] px-[13px] py-[10px] text-[12.5px] text-yellow-300">
@@ -236,7 +279,9 @@ export function ServerWizard() {
               <Row icon={<IconLayers size={14} className="flex-none text-text-3" />} label="Node" value={nodes.find((n) => n.id === nodeId)?.name ?? "—"} />
               <Row icon={<IconMemory size={14} className="flex-none text-text-3" />} label="Memory" value={`${memoryMB || "?"} MB`} />
               <Row icon={<IconCpu size={14} className="flex-none text-text-3" />} label="vCPUs" value={cpus || "?"} />
+              <Row icon={<IconGlobe size={14} className="flex-none text-text-3" />} label="Allocation" value={(() => { const a = (allocs ?? []).find((x) => x.id === allocationId); return a ? `${a.port}/${a.protocol} — ${a.ip}` : "preset ports"; })()} />
               <Row icon={<IconLayers size={14} className="flex-none text-text-3" />} label="Ports (preset)" value={(egg?.ports ?? []).map((p) => `${p.port}/${p.protocol}`).join(", ") || "none"} />
+              <Row icon={<IconUsers size={14} className="flex-none text-text-3" />} label="Env vars" value={`${Object.keys(parseEnvText(envText)).length} set`} />
             </dl>
           </div>
           <div className="card p-[22px] flex flex-col gap-[14px]">

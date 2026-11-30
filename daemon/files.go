@@ -144,13 +144,22 @@ func (api *daemonAPI) fileWrite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
+	room, fits := api.diskRoom(r.PathValue("id"))
+	if !fits || r.ContentLength > room {
+		writeErr(w, fmt.Errorf("disk quota exceeded"), http.StatusRequestEntityTooLarge)
+		return
+	}
+	limit := int64(maxFileBytes)
+	if room < limit {
+		limit = room
+	}
 	f, err := os.CreateTemp(filepath.Dir(full), ".aether-w-*")
 	if err != nil {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
 	defer os.Remove(f.Name())
-	if _, err := io.Copy(f, io.LimitReader(r.Body, maxFileBytes)); err != nil {
+	if _, err := io.Copy(f, io.LimitReader(r.Body, limit)); err != nil {
 		f.Close()
 		writeErr(w, err, http.StatusInternalServerError)
 		return
@@ -182,12 +191,21 @@ func (api *daemonAPI) fileUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
+	room, fits := api.diskRoom(r.PathValue("id"))
+	if !fits || r.ContentLength > room {
+		writeErr(w, fmt.Errorf("disk quota exceeded"), http.StatusRequestEntityTooLarge)
+		return
+	}
+	capBytes := int64(1 << 30)
+	if room < capBytes {
+		capBytes = room
+	}
 	f, err := os.Create(full)
 	if err != nil {
 		writeErr(w, err, http.StatusInternalServerError)
 		return
 	}
-	if _, err := io.Copy(f, io.LimitReader(r.Body, 1<<30)); err != nil {
+	if _, err := io.Copy(f, http.MaxBytesReader(w, r.Body, capBytes)); err != nil {
 		f.Close()
 		writeErr(w, err, http.StatusInternalServerError)
 		return

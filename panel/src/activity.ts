@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { notifyWebhook } from "./webhooks.js";
 
 /**
  * Pterodactyl-style activity log: who did what, to what, when — written from
@@ -38,6 +39,7 @@ export function logActivity(
       ip,
       Date.now(),
     );
+    notifyWebhook(action, { target, detail, user: user?.email ?? "", ip, at: Date.now() });
     // Opportunistic cap so the table cannot grow forever.
     const count = (db.prepare("SELECT COUNT(*) AS c FROM activity").get() as { c: number }).c;
     if (count > MAX_ROWS) {

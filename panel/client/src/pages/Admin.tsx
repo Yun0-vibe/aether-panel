@@ -4,15 +4,18 @@ import { Plus, Palette, Package, Users2, HardDrive, Server, ChevronRight } from 
 import { api, ApiError, useAuth } from "../auth/AuthContext";
 import type { ServerSummary, User } from "../auth/AuthContext";
 import { useToast } from "../components/Toasts";
-import { AetherMark, IconClose, IconCopy, IconDiscord, IconPlus, IconUsers, IconLayers, IconServer, IconActivity, IconShield, IconRocket, IconArchive, IconSparkle } from "../components/Icons";
+import { AetherMark, IconClose, IconCopy, IconDiscord, IconDownload, IconPlus, IconUsers, IconLayers, IconServer, IconActivity, IconShield, IconRocket, IconArchive, IconSparkle, IconUpload } from "../components/Icons";
 import { RoleBadge } from "../components/RoleBadge";
 import { ImageDrop } from "../components/ImageDrop";
 import { useBranding } from "../brand/BrandContext";
+import { useTilt } from "../hooks/useTilt";
+import { useCountUp } from "../hooks/useCountUp";
 
 type AdminUser = User;
-interface Node { id: string; name: string; host: string; daemonPort: number; token?: string; }
+interface Node { id: string; name: string; host: string; daemonPort: number; token?: string; token_hint?: string; hasToken?: boolean; }
 interface AdminServer extends Omit<ServerSummary, "node"> {
   env?: Record<string, string>; memoryMB?: number; cpus?: number; ports?: EggPort[];
+  diskLimitMB?: number; suspended?: boolean;
   node?: { name: string; host: string } | null;
 }
 interface EggPort { port: number; protocol: string; }
@@ -104,31 +107,56 @@ function OverviewStat({ icon, label, value, tone }: { icon: React.ReactNode; lab
     blue: "text-blue-300 bg-[rgba(59,130,246,0.12)] border-[rgba(59,130,246,0.28)]",
   };
   return (
-    <article className="relative flex items-center gap-[13px] overflow-hidden rounded-[18px] border border-border bg-surface px-[16px] py-[18px] backdrop-blur-md transition-all duration-200 hover:-translate-y-[3px] hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)]">
+    <StatTileInner tones={tones} icon={icon} label={label} value={value} tone={tone} />
+  );
+}
+
+function StatTileInner({ tones, icon, label, value, tone }: { tones: Record<string, string>; icon: React.ReactNode; label: string; value: number; tone: string }) {
+  const shown = useCountUp(value);
+  const tilt = useTilt<HTMLElement>(3.5, 1.015);
+  return (
+    <article
+      ref={tilt.ref}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className="stat-tile tilt-host relative flex items-center gap-[13px] overflow-hidden rounded-[18px] border border-border bg-surface px-[16px] py-[18px] backdrop-blur-md transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)]"
+    >
       <span className={`grid h-[40px] w-[40px] flex-none place-items-center rounded-[12px] border border-white/10 ${tones[tone]}`}>{icon}</span>
       <div className="flex flex-col leading-[1.2]">
-        <span className="font-display text-[25px] font-black tracking-[-0.03em]">{value}</span>
+        <span className="font-display text-[25px] font-black tracking-[-0.03em] tabular-nums">{shown}</span>
         <span className="mt-[3px] text-[11.5px] font-bold uppercase tracking-[0.04em] text-text-3">{label}</span>
       </div>
+      <span className="stat-sheen absolute inset-0 bg-[linear-gradient(120deg,transparent_40%,rgba(255,255,255,0.06)_50%,transparent_60%)] translate-x-[-100%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none group-hover:translate-x-[100%]" />
+      <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
     </article>
   );
 }
 
 function QuickCard({ to, icon, title, sub }: { to: string; icon: React.ReactNode; title: string; sub: string }) {
+  const tilt = useTilt<HTMLAnchorElement>(4, 1.012);
   return (
-    <Link to={to} className="glass group flex items-center gap-[14px] p-5 rounded-[18px] transition-all duration-200 hover:-translate-y-[3px] hover:border-fuchsia-400/50 hover:shadow-[0_22px_44px_-24px_rgba(168,85,247,0.55)]">
-      <span className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[13px] bg-[rgba(168,85,247,0.12)] border border-[rgba(168,85,247,0.28)] text-fuchsia-300 transition-transform duration-200 group-hover:scale-110">{icon}</span>
-      <div className="min-w-0 flex flex-col">
-        <span className="text-[14.5px] font-bold text-white">{title}</span>
-        <span className="mt-[2px] text-[12px] text-text-3">{sub}</span>
-      </div>
-      <span
-        className="ml-auto grid h-[26px] w-[26px] flex-none shrink-0 place-items-center rounded-[9px] border border-border bg-white/4 text-text-3 transition-all duration-200 group-hover:border-fuchsia-400/40 group-hover:bg-fuchsia-400/10 group-hover:text-fuchsia-300"
-        aria-hidden="true"
+    <div className="tilt-wrap animate-[fade-up_520ms_var(--ease)_backwards]">
+      <Link
+        to={to}
+        ref={tilt.ref}
+        onPointerMove={tilt.onPointerMove}
+        onPointerLeave={tilt.onPointerLeave}
+        className="tilt-host glass group relative flex items-center gap-[14px] p-5 rounded-[18px] transition-[border-color,box-shadow] duration-200 hover:border-fuchsia-400/50 hover:shadow-[0_22px_44px_-24px_rgba(168,85,247,0.55)]"
       >
-        <ChevronRight size={13} />
-      </span>
-    </Link>
+        <span className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[13px] bg-[rgba(168,85,247,0.12)] border border-[rgba(168,85,247,0.28)] text-fuchsia-300 transition-transform duration-200 group-hover:scale-110">{icon}</span>
+        <div className="min-w-0 flex flex-col">
+          <span className="text-[14.5px] font-bold text-white">{title}</span>
+          <span className="mt-[2px] text-[12px] text-text-3">{sub}</span>
+        </div>
+        <span
+          className="ml-auto grid h-[26px] w-[26px] flex-none shrink-0 place-items-center rounded-[9px] border border-border bg-white/4 text-text-3 transition-all duration-200 group-hover:border-fuchsia-400/40 group-hover:bg-fuchsia-400/10 group-hover:text-fuchsia-300"
+          aria-hidden="true"
+        >
+          <ChevronRight size={13} />
+        </span>
+        <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
+      </Link>
+    </div>
   );
 }
 
@@ -293,6 +321,7 @@ export function NodesTab() {
   const [health, setHealth] = useState<NodeHealth[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Node | null>(null);
+  const [createdToken, setCreatedToken] = useState<{ name: string; token: string } | null>(null);
 
   const load = useCallback(async () => {
     try { const data = await api<{ nodes?: Node[] } | Node[]>("/api/admin/nodes"); setNodes(Array.isArray(data) ? data : (data.nodes ?? [])); } catch (e) { toast.pushError(e); }
@@ -362,7 +391,7 @@ export function NodesTab() {
                 <td className="font-semibold">{n.name}</td>
                 <td className="mono text-[13px]">{n.host}</td>
                 <td className="mono text-[13px]">{n.daemonPort}</td>
-                <td><span className="mono block max-w-[190px] trunc rounded-lg border border-border bg-[rgba(0,0,0,0.3)] px-[9px] py-[5px] text-[11.5px]">{n.token ?? "—"}</span></td>
+                <td><span className="mono block max-w-[190px] trunc rounded-lg border border-border bg-[rgba(0,0,0,0.3)] px-[9px] py-[5px] text-[11.5px]" title="Token is encrypted at rest — only a masked hint is shown">{n.token_hint || (n.token ? n.token : "—")}</span></td>
                 <td className="td-actions">
                   <button className="btn btn-ghost btn-sm" onClick={() => setEditing(n)}>Edit</button>
                   <button className="btn btn-red btn-sm" onClick={() => void del(n)}>Delete</button>
@@ -372,8 +401,30 @@ export function NodesTab() {
           </tbody>
         </table>
       </div>
-      {adding && <Modal title="New node" onClose={() => setAdding(false)}><NodeForm onSubmit={async (body) => { await api("/api/admin/nodes", { method: "POST", body }); toast.push("Node created", "success"); }} done={() => { setAdding(false); void load(); }} /></Modal>}
-      {editing && <Modal title={`Edit ${editing.name}`} onClose={() => setEditing(null)}><NodeForm initial={editing} onSubmit={async (body) => { await api(`/api/admin/nodes/${encodeURIComponent(editing.id)}`, { method: "PATCH", body }); toast.push("Node updated", "success"); }} done={() => { setEditing(null); void load(); }} /></Modal>}
+      {adding && <Modal title="New node" onClose={() => setAdding(false)}><NodeForm onSubmit={async (body) => { const d = await api<{ node?: { name: string; token?: string } }>("/api/admin/nodes", { method: "POST", body }); toast.push("Node created", "success"); if (d.node?.token) setCreatedToken({ name: d.node.name, token: d.node.token }); }} done={() => { setAdding(false); void load(); }} /></Modal>}
+      {editing && <Modal title={`Edit ${editing.name}`} onClose={() => setEditing(null)}><NodeForm initial={editing} onSubmit={async (body) => { const send = { ...body, token: body.token || undefined }; await api(`/api/admin/nodes/${encodeURIComponent(editing.id)}`, { method: "PATCH", body: send }); toast.push("Node updated", "success"); }} done={() => { setEditing(null); void load(); }} /></Modal>}
+      {createdToken && (
+        <Modal title="Node token — copy it now" onClose={() => setCreatedToken(null)}>
+          <div className="flex flex-col gap-[12px]">
+            <p className="text-[12.5px] leading-[1.65] text-text-2">
+              This is the <b>{createdToken.name}</b> daemon token (AETHER_TOKEN). It is shown <b>only once</b> — the panel stores it encrypted. Run the daemon with:
+            </p>
+            <div className="flex items-center gap-[8px] rounded-lg border border-border bg-[rgba(0,0,0,0.4)] px-[12px] py-[10px]">
+              <code className="mono min-w-0 flex-1 trunc text-[12px] text-brand">AETHER_TOKEN={createdToken.token}</code>
+              <button
+                className="btn btn-ghost btn-sm !px-2"
+                onClick={() => { navigator.clipboard?.writeText(createdToken.token); toast.push("Token copied", "success"); }}
+                aria-label="Copy token"
+              >
+                <IconCopy size={14} className="flex-none" />
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <button className="btn btn-primary" onClick={() => setCreatedToken(null)}>I saved it</button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -643,6 +694,8 @@ export function ServersTab() {
   const [nodes, setNodes] = useState<Node[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<AdminServer | null>(null);
+  const [transferring, setTransferring] = useState<AdminServer | null>(null);
+  const [cloning, setCloning] = useState<AdminServer | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -661,6 +714,25 @@ export function ServersTab() {
   async function del(s: AdminServer) {
     if (!window.confirm(`Delete server ${s.name}?`)) return;
     try { await api(`/api/admin/servers/${encodeURIComponent(s.id)}`, { method: "DELETE" }); toast.push("Server deleted", "success"); void load(); } catch (e) { toast.pushError(e); }
+  }
+
+  async function toggleSuspend(s: AdminServer) {
+    const next = !s.suspended;
+    try {
+      await api(`/api/admin/servers/${encodeURIComponent(s.id)}/suspend`, { method: "POST", body: { suspended: next } });
+      toast.push(next ? `${s.name} suspended` : `${s.name} unsuspended`, "success");
+      void load();
+    } catch (e) { toast.pushError(e); }
+  }
+
+  async function reinstall(s: AdminServer) {
+    if (!window.confirm(`Reinstall ${s.name}? This stops the server and runs the egg's install script in a one-shot container. Files in /data are kept.`)) return;
+    toast.push("Reinstall started — this can take several minutes…", "info");
+    try {
+      const d = await api<{ result?: { exitCode?: number; output?: string } }>(`/api/admin/servers/${encodeURIComponent(s.id)}/reinstall`, { method: "POST" });
+      toast.push(`Reinstall finished (exit ${d.result?.exitCode ?? 0})`, "success");
+      void load();
+    } catch (e) { toast.pushError(e); }
   }
 
   const badgeFor = (st?: string | null) => {
@@ -691,9 +763,13 @@ export function ServersTab() {
                   <td>{s.name}</td>
                   <td className="mono trunc max-w-[240px] text-[13px]">{s.image}</td>
                   <td><div className="flex flex-wrap gap-[4px]">{s.ports?.map((p) => (<span className="rounded-[4px] border border-border bg-white/4 px-[6px] py-[2px] text-[10px] font-bold text-text-2" key={`${p.port}-${p.protocol}`}>{p.port}/{p.protocol}</span>))}</div></td>
-                  <td><span className={`status-badge ${badgeFor(s.status)}`}>{(s.status ?? "").toLowerCase() || "unknown"}</span></td>
+                  <td><span className={`status-badge ${s.suspended ? "badge-yellow" : badgeFor(s.status)}`}>{s.suspended ? "suspended" : (s.status ?? "").toLowerCase() || "unknown"}</span></td>
                   <td className="td-actions">
                     <button className="btn btn-ghost btn-sm" onClick={() => setEditing(s)}>Edit</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setTransferring(s)}>Transfer</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setCloning(s)}>Clone</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => void toggleSuspend(s)}>{s.suspended ? "Unsuspend" : "Suspend"}</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => void reinstall(s)}>Reinstall</button>
                     <button className="btn btn-red btn-sm" onClick={() => void del(s)}>Delete</button>
                   </td>
                 </tr>
@@ -704,7 +780,120 @@ export function ServersTab() {
       </div>
       {adding && <Modal title="New server" onClose={() => setAdding(false)}><ServerForm onSubmit={async (body) => { await api("/api/admin/servers", { method: "POST", body }); toast.push("Server created", "success"); }} done={() => { setAdding(false); void load(); }} users={users ?? []} nodes={nodes ?? []} /></Modal>}
       {editing && <Modal title={`Edit ${editing.name}`} onClose={() => setEditing(null)}><ServerForm initial={editing} onSubmit={async (body) => { await api(`/api/admin/servers/${encodeURIComponent(editing.id)}`, { method: "PATCH", body }); toast.push("Server updated", "success"); }} done={() => { setEditing(null); void load(); }} users={users ?? []} nodes={nodes ?? []} /></Modal>}
+      {transferring && <Modal title={`Transfer ${transferring.name}`} onClose={() => setTransferring(null)}><TransferForm server={transferring} nodes={nodes ?? []} onSubmit={async (body) => { const d = await api<{ to: { name: string } }>(`/api/admin/servers/${encodeURIComponent(transferring.id)}/transfer`, { method: "POST", body }); toast.push(`Transferred to ${d.to?.name ?? "the new node"}`, "success"); }} done={() => { setTransferring(null); void load(); }} /></Modal>}
+      {cloning && <Modal title={`Clone ${cloning.name}`} onClose={() => setCloning(null)}><CloneForm server={cloning} nodes={nodes ?? []} onSubmit={async (body) => { const d = await api<{ server: AdminServer }>(`/api/admin/servers/${encodeURIComponent(cloning.id)}/clone`, { method: "POST", body }); toast.push(`Created ${d.server?.name ?? "clone"}`, "success"); }} done={() => { setCloning(null); void load(); }} /></Modal>}
     </div>
+  );
+}
+
+function TransferForm({ server, nodes, onSubmit, done }: {
+  server: AdminServer;
+  nodes: Node[];
+  onSubmit: (body: { nodeId: string; allocationId?: string }) => void | Promise<void>;
+  done: () => void;
+}) {
+  const [nodeId, setNodeId] = useState("");
+  const [allocationId, setAllocationId] = useState("");
+  const [allocs, setAllocs] = useState<Array<{ id: string; nodeId: string; port: number; protocol: string; serverId: string | null; ip: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ allocations?: typeof allocs }>("/api/admin/allocations")
+      .then((d) => setAllocs(d.allocations ?? []))
+      .catch(() => setAllocs([]));
+  }, []);
+
+  const targets = nodes.filter((n) => n.id !== server.nodeId);
+  const free = allocs.filter((a) => a.nodeId === nodeId && !a.serverId);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null); setBusy(true);
+    try {
+      await onSubmit({ nodeId, allocationId: allocationId || undefined });
+      done();
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Transfer failed");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-[15px]">
+      <p className="rounded-lg border border-yellow-500/30 bg-[rgba(250,204,21,0.08)] px-[13px] py-[10px] text-[11.5px] leading-[1.55] text-yellow-200">
+        The server is stopped, its files are copied to the target node, and the old copy is deleted. This can take a while for large servers.
+      </p>
+      <label className="flex flex-col gap-[7px]">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Target node</span>
+        <select className={FIELD} value={nodeId} onChange={(e) => { setNodeId(e.target.value); setAllocationId(""); }} required>
+          <option value="">Select a node…</option>
+          {targets.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.host})</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-[7px]">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Allocation on target (optional)</span>
+        <select className={FIELD} value={allocationId} onChange={(e) => setAllocationId(e.target.value)} disabled={!nodeId}>
+          <option value="">Keep the current port settings</option>
+          {free.map((a) => <option key={a.id} value={a.id}>{a.ip}:{a.port}/{a.protocol}</option>)}
+        </select>
+      </label>
+      {nodeId && free.length === 0 && (
+        <p className="text-[11.5px] text-text-3">No free allocations on this node — the server will keep its configured ports.</p>
+      )}
+      {err && <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
+      <div className="mt-[4px] flex justify-end gap-[9px]">
+        <button type="button" className="btn btn-ghost" onClick={done}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !nodeId}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Transferring…" : "Start transfer"}</button>
+      </div>
+    </form>
+  );
+}
+
+function CloneForm({ server, nodes, onSubmit, done }: {
+  server: AdminServer;
+  nodes: Node[];
+  onSubmit: (body: { name: string; nodeId: string; allocationId?: string }) => void | Promise<void>;
+  done: () => void;
+}) {
+  const [name, setName] = useState(`${server.name} copy`);
+  const [nodeId, setNodeId] = useState(server.nodeId ?? "");
+  const [allocationId, setAllocationId] = useState("");
+  const [allocs, setAllocs] = useState<Array<{ id: string; nodeId: string; port: number; protocol: string; serverId: string | null; ip: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ allocations?: typeof allocs }>("/api/admin/allocations")
+      .then((d) => setAllocs(d.allocations ?? []))
+      .catch(() => setAllocs([]));
+  }, []);
+  const free = allocs.filter((a) => a.nodeId === nodeId && !a.serverId);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null); setBusy(true);
+    try {
+      await onSubmit({ name, nodeId, allocationId: allocationId || undefined });
+      done();
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Clone failed");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-[15px]">
+      <p className="rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] leading-[1.55] text-text-3">
+        Creates a new server with the same image, environment, limits and files. The source is stopped briefly while its files are copied, then restarted if it was running.
+      </p>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Name</span><input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} required /></label>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Target node</span><select className={FIELD} value={nodeId} onChange={(e) => { setNodeId(e.target.value); setAllocationId(""); }} required>{nodes.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.host})</option>)}</select></label>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Allocation (optional)</span><select className={FIELD} value={allocationId} onChange={(e) => setAllocationId(e.target.value)}><option value="">Keep the current port settings</option>{free.map((a) => <option key={a.id} value={a.id}>{a.ip}:{a.port}/{a.protocol}</option>)}</select></label>
+      {err && <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
+      <div className="mt-[4px] flex justify-end gap-[9px]">
+        <button type="button" className="btn btn-ghost" onClick={done}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !name.trim() || !nodeId}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Cloning…" : "Clone server"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -715,11 +904,12 @@ function ServerForm({ initial, onSubmit, done, users, nodes }: { initial?: Admin
   const [nodeId, setNodeId] = useState(initial?.nodeId ?? "");
   const [memoryMB, setMemoryMB] = useState(String(initial?.memoryMB ?? ""));
   const [cpus, setCpus] = useState(String(initial?.cpus ?? ""));
+  const [diskLimitMB, setDiskLimitMB] = useState(String(initial?.diskLimitMB ?? ""));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(null); setBusy(true);
-    try { await onSubmit({ name, image, userId, nodeId, memoryMB: Number(memoryMB) || undefined, cpus: Number(cpus) || undefined }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save server"); } finally { setBusy(false); }
+    try { await onSubmit({ name, image, userId, nodeId, memoryMB: Number(memoryMB) || undefined, cpus: Number(cpus) || undefined, diskLimitMB: Number(diskLimitMB) || 0 }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save server"); } finally { setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-[15px]">
@@ -731,6 +921,7 @@ function ServerForm({ initial, onSubmit, done, users, nodes }: { initial?: Admin
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Memory (MB)</span><input className={FIELD} type="number" value={memoryMB} onChange={(e) => setMemoryMB(e.target.value)} /></label>
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">CPUs</span><input className={FIELD} type="number" value={cpus} onChange={(e) => setCpus(e.target.value)} /></label>
       </div>
+      <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Disk limit (MB, 0 = unlimited)</span><input className={FIELD} type="number" min={0} value={diskLimitMB} onChange={(e) => setDiskLimitMB(e.target.value)} /><span className="text-[11px] text-text-3">Enforced by the daemon on file writes and uploads.</span></label>
       <p className="flex items-start gap-[8px] rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] text-text-3"><IconShield size={15} className="mt-[1px] flex-none" /> Ports and environment come from the image defaults. Advanced egg presets arrive in a later update.</p>
       {err && <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
       <div className="mt-[4px] flex justify-end gap-[9px]">
@@ -756,6 +947,10 @@ interface AdminEgg {
   sort?: number;
   nestId: string;
   nestName: string | null;
+  startup?: string;
+  rconPort?: number | null;
+  installImage?: string | null;
+  installScript?: string | null;
 }
 
 const ENV_FIELD =
@@ -793,6 +988,7 @@ export function EggsTab() {
   const [nests, setNests] = useState<AdminNest[] | null>(null);
   const [eggModal, setEggModal] = useState<{ egg?: AdminEgg; nestId?: string } | null>(null);
   const [nestModal, setNestModal] = useState<AdminNest | "new" | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -836,6 +1032,16 @@ export function EggsTab() {
         <div className="flex items-center justify-between border-b border-border bg-white/1 px-[15px] py-[13px]">
           <span className="text-[12.5px] font-bold text-text-2">{eggs?.length ?? 0} presets · {nests?.length ?? 0} nests</span>
           <div className="flex gap-[8px]">
+            <button className="btn btn-ghost btn-sm" onClick={() => setImportOpen(true)}>Import JSON</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => {
+              const blob = new Blob([JSON.stringify(eggs ?? [], null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "aether-eggs.json";
+              a.click();
+              URL.revokeObjectURL(url);
+            }}><IconDownload size={14} className="flex-none" /> Export all</button>
             <button className="btn btn-ghost btn-sm" onClick={() => setNestModal("new")}><IconPlus size={15} className="flex-none" /> New nest</button>
             <button className="btn btn-primary btn-sm" onClick={() => setEggModal({ nestId: nests?.[0]?.id })}><IconPlus size={15} className="flex-none" /> New egg</button>
           </div>
@@ -876,6 +1082,7 @@ export function EggsTab() {
                         {(egg.ports ?? []).slice(0, 3).map((p) => (
                           <span key={`${p.port}-${p.protocol}`} className="rounded-[4px] border border-border bg-white/4 px-[6px] py-[2px]">{p.port}/{p.protocol}</span>
                         ))}
+                        {egg.rconPort != null && <span className="rounded-[4px] border border-brand/30 bg-brand/8 px-[6px] py-[2px] text-brand">RCON {egg.rconPort}</span>}
                       </div>
                     </article>
                   ))}
@@ -898,6 +1105,18 @@ export function EggsTab() {
               toast.push(eggModal.egg ? "Egg updated" : "Egg created", "success");
             }}
             done={() => { setEggModal(null); void load(); }}
+          />
+        </Modal>
+      )}
+      {importOpen && (
+        <Modal title="Import egg JSON" onClose={() => setImportOpen(false)}>
+          <ImportEggForm
+            nests={nests ?? []}
+            done={(ok, msg) => {
+              setImportOpen(false);
+              if (ok) { toast.push(msg, "success"); void load(); }
+              else toast.pushError(msg);
+            }}
           />
         </Modal>
       )}
@@ -932,6 +1151,10 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
   const [memoryMB, setMemoryMB] = useState(String(initial?.memoryMB ?? 2048));
   const [cpus, setCpus] = useState(String(initial?.cpus ?? 1));
   const [sort, setSort] = useState(String(initial?.sort ?? 100));
+  const [startup, setStartup] = useState(initial?.startup ?? "");
+  const [rconPort, setRconPort] = useState(initial?.rconPort == null ? "" : String(initial.rconPort));
+  const [installImage, setInstallImage] = useState(initial?.installImage ?? "");
+  const [installScript, setInstallScript] = useState(initial?.installScript ?? "");
   const [portsText, setPortsText] = useState((initial?.ports ?? []).map((p) => `${p.port}/${p.protocol}`).join(", "));
   const [envText, setEnvText] = useState(Object.entries(initial?.env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"));
   const [busy, setBusy] = useState(false);
@@ -948,6 +1171,10 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
         sort: Number(sort) || 100,
         ports: parsePortsText(portsText),
         env: parseEnvText(envText),
+        startup: startup.trim() || null,
+        rconPort: rconPort.trim() === "" ? null : Number(rconPort),
+        installImage: installImage.trim() || null,
+        installScript: installScript.trim() || null,
       });
       done();
     } catch (err) {
@@ -970,6 +1197,14 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
       </div>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Ports</span><input className={FIELD + " font-mono !text-[12.5px]"} value={portsText} onChange={(e) => setPortsText(e.target.value)} placeholder="25565/tcp, 19132/udp" /><span className="text-[11px] text-text-3">Comma-separated port/protocol list.</span></label>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Environment variables</span><textarea className={ENV_FIELD} value={envText} onChange={(e) => setEnvText(e.target.value)} placeholder={"EULA=TRUE\nTYPE=PAPER"} /><span className="text-[11px] text-text-3">One KEY=VALUE per line; merged with user input at creation.</span></label>
+      <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-2">
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Startup command (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={startup} onChange={(e) => setStartup(e.target.value)} placeholder='node "$STARTUP_FILE"' /><span className="text-[11px] text-text-3">Overrides the image entrypoint. Runs via /bin/sh -c inside the container.</span></label>
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">RCON port (optional)</span><input className={FIELD} type="number" min={1} max={65535} value={rconPort} onChange={(e) => setRconPort(e.target.value)} placeholder="25575" /><span className="text-[11px] text-text-3">Enables the Players tab (Source RCON, e.g. Minecraft).</span></label>
+      </div>
+      <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-2">
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install image (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installImage} onChange={(e) => setInstallImage(e.target.value)} placeholder="node:20-bookworm-slim" /><span className="text-[11px] text-text-3">One-shot container image used by Reinstall.</span></label>
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Install script (optional)</span><input className={FIELD + " font-mono !text-[12.5px]"} value={installScript} onChange={(e) => setInstallScript(e.target.value)} placeholder="npm install --omit=dev" /><span className="text-[11px] text-text-3">Runs with /data mounted; leaves the game container stopped.</span></label>
+      </div>
       {err && <FormErrorInline msg={err} />}
       <div className="mt-[2px] flex justify-end gap-[9px]">
         <button type="button" className="btn btn-ghost" onClick={done}>Cancel</button>
@@ -981,6 +1216,72 @@ function EggForm({ initial, defaultNestId, nests, onSubmit, done }: {
 
 function FormErrorInline({ msg }: { msg: string }) {
   return <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{msg}</div>;
+}
+
+/** Paste an exported egg JSON (single egg or an array) and re-create the eggs. */
+function ImportEggForm({ nests, done }: { nests: AdminNest[]; done: (ok: boolean, msg: string) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setBusy(true);
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown> | Array<Record<string, unknown>>;
+      const list = Array.isArray(parsed) ? parsed : [parsed];
+      if (list.length === 0) return done(false, "Nothing to import");
+      let created = 0;
+      for (const raw of list) {
+        const egg = raw as Record<string, unknown>;
+        const name = String(egg.name ?? "").trim();
+        const image = String(egg.image ?? "").trim();
+        if (!name || !image) return done(false, "Each egg needs at least name and image");
+        const nestId = String(egg.nestId ?? "");
+        await api("/api/admin/eggs", {
+          method: "POST",
+          body: {
+            name, image,
+            description: String(egg.description ?? ""),
+            nestId: nests.some((n) => n.id === nestId) ? nestId : nests[0]?.id,
+            memoryMB: Number(egg.memoryMB) || 2048,
+            cpus: Number(egg.cpus) || 1,
+            sort: Number(egg.sort) || 100,
+            ports: Array.isArray(egg.ports) ? egg.ports : [],
+            env: typeof egg.env === "object" && egg.env ? egg.env : {},
+            startup: egg.startup ? String(egg.startup) : null,
+            rconPort: egg.rconPort != null ? Number(egg.rconPort) : null,
+          },
+        });
+        created++;
+      }
+      done(true, `Imported ${created} egg${created === 1 ? "" : "s"}`);
+    } catch (e) {
+      done(false, e instanceof ApiError ? e.message : "Invalid JSON");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-[12px]">
+      <p className="flex items-start gap-[8px] rounded-lg border border-border bg-white/3 px-[12px] py-[10px] text-[12px] leading-[1.6] text-text-2">
+        <IconUpload size={14} className="mt-[2px] flex-none text-text-3" />
+        Paste one egg JSON object (or an array from “Export all”). Names that already exist are rejected — rename first if needed.
+      </p>
+      <textarea
+        className="w-full min-h-[190px] resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] font-mono text-[12px] leading-[1.6] text-white outline-none focus:border-brand/60"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder='{ "name": "Minecraft Paper", "image": "itzg/minecraft-server", ... }'
+        spellCheck={false}
+      />
+      <div className="flex justify-end gap-[9px]">
+        <button type="button" className="btn btn-ghost" onClick={() => done(false, "Import cancelled")}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !text.trim()} onClick={() => void submit()}>
+          {busy ? <span className="btn-spinner" /> : null} Import
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function NestForm({ initial, onSubmit, done }: { initial?: AdminNest; onSubmit: (body: { name: string }) => void | Promise<void>; done: () => void; }) {

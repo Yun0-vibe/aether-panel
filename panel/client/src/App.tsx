@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AuthProvider } from "./auth/AuthContext";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { RequireAdmin, RequireAuth } from "./auth/Guards";
 import { ToastProvider } from "./components/Toasts";
 import { AdminShell } from "./components/AdminShell";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/AuthPages";
 import { ProfilePage } from "./pages/ProfilePage";
 import { Dashboard } from "./pages/Dashboard";
 import { ServersPage } from "./pages/Servers";
 import { ServerDetail } from "./pages/ServerDetail";
 import { ServerWizard } from "./pages/ServerWizard";
 import { AdminOverview, BrandingTab, DiscordTab, EggsTab, NodesTab, ServersTab, UsersTab } from "./pages/Admin";
+import { AdminSettings } from "./pages/AdminSettings";
+import { AllocationsTab } from "./pages/AdminAllocations";
+import { ActivityTab } from "./pages/AdminActivity";
 import { BrandProvider } from "./brand/BrandContext";
 
 export default function App() {
@@ -23,9 +26,12 @@ export default function App() {
       <AuthProvider>
         <BrandProvider>
           <ToastProvider>
+          <MfaGate>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route
               path="/"
               element={
@@ -127,6 +133,36 @@ export default function App() {
               }
             />
             <Route
+              path="/admin/settings"
+              element={
+                <RequireAdmin>
+                  <AdminShell>
+                    <AdminSettings />
+                  </AdminShell>
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/allocations"
+              element={
+                <RequireAdmin>
+                  <AdminShell>
+                    <AllocationsTab />
+                  </AdminShell>
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/activity"
+              element={
+                <RequireAdmin>
+                  <AdminShell>
+                    <ActivityTab />
+                  </AdminShell>
+                </RequireAdmin>
+              }
+            />
+            <Route
               path="/admin/servers/new"
               element={
                 <RequireAdmin>
@@ -148,11 +184,22 @@ export default function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </MfaGate>
           </ToastProvider>
         </BrandProvider>
       </AuthProvider>
     </BrowserRouter>
   );
+}
+
+function MfaGate({ children }: { children: React.ReactNode }) {
+  const { user, loading, mfaSetupRequired } = useAuth();
+  const location = useLocation();
+  if (!loading && user && mfaSetupRequired) {
+    const allowed = ["/profile", "/login", "/register", "/forgot-password", "/reset-password"];
+    if (!allowed.includes(location.pathname)) return <Navigate to="/profile" replace />;
+  }
+  return <>{children}</>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

@@ -109,6 +109,36 @@ CREATE TABLE IF NOT EXISTS activity (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_activity_created ON activity(created_at);
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  key_hash TEXT UNIQUE NOT NULL,
+  hint TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+CREATE TABLE IF NOT EXISTS server_databases (
+  id TEXT PRIMARY KEY,
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  type TEXT NOT NULL DEFAULT 'mysql',
+  name TEXT NOT NULL,
+  username TEXT NOT NULL,
+  password_enc TEXT NOT NULL DEFAULT '',
+  host TEXT NOT NULL DEFAULT '',
+  port INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_server_databases_server ON server_databases(server_id);
 `);
 
 // Existing databases may predate the 2FA / Discord-oauth columns.
@@ -147,6 +177,10 @@ export interface Egg {
   startup?: string | null;
   /** Host-mapped RCON port; when set the server view offers a Players tab. */
   rcon_port?: number | null;
+  /** Optional one-shot install container image used by "Reinstall". */
+  install_image?: string | null;
+  /** Shell command executed inside install_image with /data mounted. */
+  install_script?: string | null;
 }
 
 export interface Nest {
@@ -261,6 +295,8 @@ const EGG_SEED: Egg[] = [
     cpus: 0.5,
     sort: 110,
     startup: 'node "$STARTUP_FILE"',
+    install_image: "node:20-bookworm-slim",
+    install_script: 'cd /data && if [ -f package.json ]; then npm install --omit=dev; fi',
   },
   {
     id: "nodejs-app",
@@ -273,6 +309,8 @@ const EGG_SEED: Egg[] = [
     cpus: 1,
     sort: 111,
     startup: 'cd /data && node "$STARTUP_FILE"',
+    install_image: "node:20-bookworm-slim",
+    install_script: 'cd /data && if [ -f package.json ]; then npm install --omit=dev; fi',
   },
   {
     id: "discord-py",
@@ -285,6 +323,8 @@ const EGG_SEED: Egg[] = [
     cpus: 0.5,
     sort: 120,
     startup: 'python "$STARTUP_FILE"',
+    install_image: "python:3.12-slim",
+    install_script: 'cd /data && if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi',
   },
   {
     id: "python-app",
@@ -297,6 +337,8 @@ const EGG_SEED: Egg[] = [
     cpus: 1,
     sort: 121,
     startup: 'cd /data && python "$STARTUP_FILE"',
+    install_image: "python:3.12-slim",
+    install_script: 'cd /data && if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi',
   },
   {
     id: "nginx-web",
@@ -426,15 +468,16 @@ export function seedEggs() {
                 ? "apps"
                 : "game-servers";
   const ins = db.prepare(
-    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO eggs (id, name, description, image, ports, env, memory_mb, cpus, sort, nest_id, startup, rcon_port, install_image, install_script)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description,
        image=excluded.image, ports=excluded.ports, env=excluded.env,
        memory_mb=excluded.memory_mb, cpus=excluded.cpus, sort=excluded.sort, nest_id=excluded.nest_id,
-       startup=excluded.startup, rcon_port=excluded.rcon_port`,
+       startup=excluded.startup, rcon_port=excluded.rcon_port,
+       install_image=excluded.install_image, install_script=excluded.install_script`,
   );
   for (const e of EGG_SEED) {
-    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, e.memory_mb, e.cpus, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null);
+    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, e.memory_mb, e.cpus, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null, e.install_image ?? null, e.install_script ?? null);
   }
 }
 
@@ -460,6 +503,12 @@ try {
 } catch { /* column exists */ }
 try {
   db.exec("ALTER TABLE eggs ADD COLUMN rcon_port INTEGER");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN install_image TEXT");
+} catch { /* column exists */ }
+try {
+  db.exec("ALTER TABLE eggs ADD COLUMN install_script TEXT");
 } catch { /* column exists */ }
 
 // Servers remember the egg they came from (display + RCON resolution).
@@ -510,6 +559,10 @@ export function decryptNodeToken(blob: string): string {
 export function maskToken(plaintext: string): string {
   return tokenHint(plaintext);
 }
+
+/** Generic app-secret encryption for stored database credentials. */
+export const encryptSecret = encryptNodeToken;
+export const decryptSecret = decryptNodeToken;
 
 // One-time migration: plaintext tokens move into the encrypted column.
 {
@@ -572,6 +625,8 @@ export interface Server {
   last_backup_at: number | null;
   ports: string;
   egg_id?: string | null;
+  suspended?: number | null;
+  disk_limit_mb?: number | null;
 }
 
 // Existing databases may predate the ports column (egg presets send multiple
@@ -590,6 +645,18 @@ try {
 }
 try {
   db.exec("ALTER TABLE servers ADD COLUMN last_backup_at INTEGER");
+} catch {
+  /* column exists */
+}
+
+// Suspension and per-server disk quotas.
+try {
+  db.exec("ALTER TABLE servers ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0");
+} catch {
+  /* column exists */
+}
+try {
+  db.exec("ALTER TABLE servers ADD COLUMN disk_limit_mb INTEGER NOT NULL DEFAULT 0");
 } catch {
   /* column exists */
 }

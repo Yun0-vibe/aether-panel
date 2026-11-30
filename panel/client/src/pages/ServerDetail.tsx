@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, ApiError, gameAddress } from "../auth/AuthContext";
+import { api, ApiError, gameAddress, hasServerPerm, useIsAdmin } from "../auth/AuthContext";
 import type { ServerSummary } from "../auth/AuthContext";
 import { StatusBadge } from "../components/ServerCard";
 import { useToast } from "../components/Toasts";
 import { FilesTab } from "./ServerFiles";
 import { BackupsTab } from "./ServerBackups";
-import { IconChevronLeft, IconPower, IconRefresh, IconSkull, IconStop, IconTerminal, IconClock, IconGlobe, IconServer, IconActivity, IconCpu, IconMemory, IconCopy, IconCheck } from "../components/Icons";
-
-type Action = "start" | "stop" | "restart" | "kill";
-const TABS = ["Console", "Files", "Backups"] as const;
-type ServerTab = (typeof TABS)[number];
+import { PlayersTab } from "./ServerPlayers";
+import { AccessTab } from "./ServerAccess";
+import { DatabasesTab } from "./ServerDatabases";
+import { IconChevronLeft, IconPower, IconRefresh, IconSkull, IconStop, IconTerminal, IconClock, IconGlobe, IconServer, IconActivity, IconCpu, IconMemory, IconCopy, IconCheck, IconUsers, IconZap, IconHardDrive, IconLock } from "../components/Icons";
 
 interface ConsoleLine { kind: "out" | "status"; text: string; }
+
+type Action = "start" | "stop" | "restart" | "kill";
+type ServerTab = "Console" | "Players" | "Files" | "Backups" | "Databases" | "Access";
 
 interface StatsSnap {
   running: boolean;
@@ -144,8 +146,59 @@ function buildWsUrl(id: string) {
   return `${proto}//${window.location.host}/api/servers/${encodeURIComponent(id)}/console`;
 }
 
+interface DiskSnap { bytes: number; files: number; limitMB: number; }
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v >= 10 ? 0 : 1)} ${units[i]}`;
+}
+
+/** Disk usage polled from the daemon, with the admin-configured quota. */
+function DiskUsage({ id, limitMB }: { id: string; limitMB?: number | null }) {
+  const [disk, setDisk] = useState<DiskSnap | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const d = await api<DiskSnap>(`/api/servers/${encodeURIComponent(id)}/disk`);
+      setDisk(d); setFailed(false);
+    } catch { setFailed(true); }
+  }, [id]);
+  useEffect(() => { void load(); }, [load]);
+  if (failed) return null;
+
+  const used = disk?.bytes ?? 0;
+  const limit = (disk?.limitMB ?? limitMB ?? 0) * 1024 * 1024;
+  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+  const tone = pct >= 95 ? "bg-red-500" : pct >= 80 ? "bg-yellow-400" : "bg-brand";
+
+  return (
+    <section className="card p-[16px] flex flex-col gap-[11px]">
+      <div className="flex items-center justify-between gap-[8px]">
+        <h3 className="flex items-center gap-[8px] text-[13px] font-bold tracking-[0.04em] uppercase text-text-2">
+          <IconHardDrive size={15} className="flex-none text-brand" /> Disk usage
+        </h3>
+        <button className="text-text-3 transition-colors hover:text-brand" title="Refresh disk usage" onClick={() => void load()}><IconRefresh size={14} /></button>
+      </div>
+      <div className="flex items-baseline justify-between gap-[8px]">
+        <span className="text-[16px] font-bold text-white">{formatBytes(used)}</span>
+        <span className="text-[11.5px] text-text-3">{limit > 0 ? `of ${formatBytes(limit)}` : "unlimited"}</span>
+      </div>
+      {limit > 0 && (
+        <div className="h-[7px] overflow-hidden rounded-full border border-border bg-[rgba(0,0,0,0.3)]">
+          <div className={`h-full rounded-full ${tone} transition-[width] duration-300`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <p className="text-[11px] text-text-3">{disk?.files ?? 0} files · quota enforced on uploads and file edits</p>
+    </section>
+  );
+}
+
 export function ServerDetail() {
   const { id = "" } = useParams();
+  const isAdmin = useIsAdmin();
   const [server, setServer] = useState<(ServerSummary & { ports?: Array<{ port: number; protocol: string }> }) | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
@@ -208,6 +261,10 @@ export function ServerDetail() {
   useEffect(() => { const el = scrollRef.current; if (el) el.scrollTop = el.scrollHeight; }, [lines]);
 
   async function power(action: Action) {
+    if (server?.suspended && ["start", "restart"].includes(action)) {
+      toast.push("This server is suspended — ask an admin to unsuspend it", "error");
+      return;
+    }
     setBusy(action);
     try {
       await api(`/api/servers/${encodeURIComponent(id)}/power`, { method: "POST", body: { action } });
@@ -254,8 +311,32 @@ export function ServerDetail() {
   const status = server.status ?? "";
   const running = ["running", "started", "online"].includes(status.toLowerCase());
 
+  // Tab availability follows subuser permissions; owners/admins get everything.
+  const canConsole = hasServerPerm(server, "console.view", isAdmin);
+  const canSend = hasServerPerm(server, "console.send", isAdmin);
+  const canPower = hasServerPerm(server, "power", isAdmin);
+  const canFiles = hasServerPerm(server, "files", isAdmin);
+  const canBackups = hasServerPerm(server, "backups", isAdmin);
+  const canRcon = Boolean(server.rconPort) && hasServerPerm(server, "rcon", isAdmin);
+  const canDatabases = hasServerPerm(server, "databases", isAdmin);
+  const canManage = isAdmin || server.via !== "subuser";
+
+  const tabs = [
+    canConsole && { key: "Console" as ServerTab, label: "Console", icon: <IconTerminal size={16} className="flex-none opacity-80" /> },
+    canRcon && { key: "Players" as ServerTab, label: "Players", icon: <IconZap size={16} className="flex-none opacity-80" /> },
+    canFiles && { key: "Files" as ServerTab, label: "Files", icon: <IconServer size={16} className="flex-none opacity-80" /> },
+    canBackups && { key: "Backups" as ServerTab, label: "Backups", icon: <IconClock size={16} className="flex-none opacity-80" /> },
+    canDatabases && { key: "Databases" as ServerTab, label: "Databases", icon: <IconServer size={16} className="flex-none opacity-80" /> },
+    canManage && { key: "Access" as ServerTab, label: "Access", icon: <IconUsers size={16} className="flex-none opacity-80" /> },
+  ].filter(Boolean) as Array<{ key: ServerTab; label: string; icon: React.ReactNode }>;
+
   return (
     <div className="container server-detail">
+      {server.suspended && (
+        <div className="mb-[14px] flex items-center gap-[9px] rounded-[12px] border border-yellow-500/35 bg-[rgba(250,204,21,0.09)] px-[15px] py-[11px] text-[12.5px] text-yellow-200">
+          <IconLock size={15} className="flex-none" /> This server is suspended. Power-on is blocked until an admin unsuspends it.
+        </div>
+      )}
       <div className="breadcrumbs flex items-center gap-[8px] mb-[14px] text-[12.5px] text-text-3">
         <Link to="/servers" className="crumb-link inline-flex items-center gap-[4px] font-semibold text-text-2 hover:text-brand transition-colors duration-150">
           <IconChevronLeft size={14} className="flex-none" />
@@ -280,26 +361,24 @@ export function ServerDetail() {
           </div>
         </div>
         <div className="power-buttons flex gap-[8px] flex-wrap">
-          <PowerBtn label="Start" action="start" busy={busy} onClick={power} tone="green" icon={<IconPower size={16} className="flex-none" />} />
-          <PowerBtn label="Restart" action="restart" busy={busy} onClick={power} tone="blue" icon={<IconRefresh size={16} className="flex-none" />} />
-          <PowerBtn label="Stop" action="stop" busy={busy} onClick={power} tone="amber" icon={<IconStop size={16} className="flex-none" />} />
-          <PowerBtn label="Kill" action="kill" busy={busy} onClick={power} tone="red" icon={<IconSkull size={16} className="flex-none" />} />
+          <PowerBtn label="Start" action="start" busy={busy} onClick={power} tone="green" icon={<IconPower size={16} className="flex-none" />} disabled={!canPower} />
+          <PowerBtn label="Restart" action="restart" busy={busy} onClick={power} tone="blue" icon={<IconRefresh size={16} className="flex-none" />} disabled={!canPower} />
+          <PowerBtn label="Stop" action="stop" busy={busy} onClick={power} tone="amber" icon={<IconStop size={16} className="flex-none" />} disabled={!canPower} />
+          <PowerBtn label="Kill" action="kill" busy={busy} onClick={power} tone="red" icon={<IconSkull size={16} className="flex-none" />} disabled={!canPower} />
         </div>
       </div>
 
       <div className="tab-nav flex gap-[4px] mb-[18px] border-b border-border overflow-x-auto">
-        {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`tab relative h-[40px] px-[15px] border-r rounded-[10px]_rounded-[10px]_0_0 text-[13px] font-bold whitespace-nowrap transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${tab === t ? "text-brand" : "text-text-3"} hover:text-white hover:bg-white/4`} onClick={() => setTab(t)}>
-            {t === "Console" && <IconTerminal size={16} className="flex-none opacity-80" />}
-            {t === "Files" && <IconServer size={16} className="flex-none opacity-80" />}
-            {t === "Backups" && <IconClock size={16} className="flex-none opacity-80" />}
-            {t}
+        {tabs.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={`tab relative h-[40px] px-[15px] border-r rounded-[10px]_rounded-[10px]_0_0 text-[13px] font-bold whitespace-nowrap transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${tab === t.key ? "text-brand" : "text-text-3"} hover:text-white hover:bg-white/4`} onClick={() => setTab(t.key)}>
+            {t.icon}
+            {t.label}
           </button>
         ))}
       </div>
 
-      {tab === "Console" && (
-        <div className="detail-grid grid grid-cols-[minmax(0,1fr)_300px] gap-[16px] align-start">
+      {tab === "Console" && canConsole && (
+        <div className="detail-grid grid grid-cols-[1fr_300px] gap-[16px] align-start">
           <section className="card console-card p-[16px]">
             <div className="console-head flex items-center justify-between gap-[10px] mb-[12px] pb-[11px] border-b border-border">
               <span className="console-title flex items-center gap-[8px] font-display text-[13px] font-bold tracking-[0.04em] uppercase">Console</span>
@@ -314,16 +393,18 @@ export function ServerDetail() {
             </div>
             <form className="console-input-row flex items-center gap-[9px] mt-[12px]" onSubmit={sendCommand}>
               <span className="console-prompt font-mono font-bold text-brand">$</span>
-              <input ref={inputRef} className="console-input flex-1 min-w-[0] h-[36px] px-[12px] rounded-lg bg-[#000]/3 border border-border font-mono text-[12.5px] outline-none focus:border-brand/60 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onInputKey} placeholder="Type a command and press Enter…" spellCheck={false} autoComplete="off" />
-              <button className="btn btn-primary" type="submit" disabled={!connected}>Send</button>
+              <input ref={inputRef} className="console-input flex-1 min-w-[0] h-[36px] px-[12px] rounded-lg bg-[#000]/3 border border-border font-mono text-[12.5px] outline-none focus:border-brand/60 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onInputKey} placeholder={canSend ? "Type a command and press Enter…" : "Read-only — you cannot send commands"} disabled={!canSend} spellCheck={false} autoComplete="off" />
+              <button className="btn btn-primary" type="submit" disabled={!connected || !canSend}>Send</button>
             </form>
           </section>
 
           <aside className="flex flex-col gap-[16px]">
             <LiveStats id={id} runningStatus={running} />
+            <DiskUsage id={id} limitMB={server.diskLimitMB} />
             <section className="card info-card flex flex-col gap-[14px] p-[16px]">
               <h3 className="text-[14px] font-bold tracking-[0.04em] uppercase text-text-2">Server info</h3>
               <dl className="info-list flex flex-col gap-[13px] m-0">
+                <div className="flex flex-col gap-[4px]"><dt className="text-[10px] font-black tracking-widest uppercase text-text-3">Preset</dt><dd className="text-[13px] text-white">{server.eggName ?? "Custom image"}</dd></div>
                 <div className="flex flex-col gap-[4px]"><dt className="text-[10px] font-black tracking-widest uppercase text-text-3">Image</dt><dd className="mono text-[13px] text-white">{server.image}</dd></div>
                 <div className="flex flex-col gap-[4px]"><dt className="text-[10px] font-black tracking-widest uppercase text-text-3">Ports</dt><dd className="flex flex-wrap gap-[4px]">{(server.ports ?? []).map((p) => (<span key={`${p.port}-${p.protocol}`} className="rounded-[4px] border border-border bg-white/4 px-[6px] py-[2px] text-[10.5px] font-bold text-text-2">{p.port}/{p.protocol}</span>))}{!(server.ports ?? []).length && <span className="text-white">{server.port ?? "—"}</span>}</dd></div>
                 <div className="flex flex-col gap-[4px]"><dt className="text-[10px] font-black tracking-widest uppercase text-text-3">Node</dt><dd className="text-[13px] text-white">{server.node?.name ?? server.nodeId}{server.node?.host && <span className="muted text-text-3"> ({server.node.host})</span>}</dd></div>
@@ -335,17 +416,20 @@ export function ServerDetail() {
         </div>
       )}
 
-      {tab === "Files" && <FilesTab serverId={id} />}
-      {tab === "Backups" && <BackupsTab serverId={id} />}
+      {tab === "Players" && canRcon && <PlayersTab serverId={id} />}
+      {tab === "Files" && canFiles && <FilesTab serverId={id} />}
+      {tab === "Backups" && canBackups && <BackupsTab serverId={id} />}
+      {tab === "Databases" && canDatabases && <DatabasesTab serverId={id} />}
+      {tab === "Access" && canManage && <AccessTab serverId={id} />}
     </div>
   );
 }
 
-function PowerBtn({ label, action, busy, onClick, tone, icon }: { label: string; action: Action; busy: Action | null; onClick: (a: Action) => void; tone: "green" | "blue" | "amber" | "red"; icon: React.ReactNode }) {
+function PowerBtn({ label, action, busy, onClick, tone, icon, disabled }: { label: string; action: Action; busy: Action | null; onClick: (a: Action) => void; tone: "green" | "blue" | "amber" | "red"; icon: React.ReactNode; disabled?: boolean }) {
   const active = busy === action;
   const tones: Record<string, string> = { green: "btn-green", blue: "btn-blue", amber: "btn-amber", red: "btn-red" };
   return (
-    <button className={`btn ${tones[tone]}`} disabled={busy !== null} onClick={() => onClick(action)}>
+    <button className={`btn ${tones[tone]}`} disabled={busy !== null || disabled} title={disabled ? `${label} requires power permission` : undefined} onClick={() => onClick(action)}>
       {active ? <span className="btn-spinner" /> : icon}
       {active ? `${label}…` : label}
     </button>

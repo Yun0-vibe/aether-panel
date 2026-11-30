@@ -4,6 +4,7 @@ import (
         "context"
         "encoding/json"
         "net/http"
+        "os"
         "time"
 
         "github.com/docker/docker/api/types/container"
@@ -85,6 +86,15 @@ func (api *daemonAPI) powerServer(w http.ResponseWriter, r *http.Request) {
                 http.Error(w, "invalid body", http.StatusBadRequest)
                 return
         }
+        spec, ok := api.store.get(id)
+        if !ok {
+                http.Error(w, "not found", http.StatusNotFound)
+                return
+        }
+        if spec.Suspended && (body.Action == "start" || body.Action == "restart") {
+                http.Error(w, "server is suspended", http.StatusForbidden)
+                return
+        }
         status, err := api.power(r.Context(), id, body.Action)
         if err != nil {
                 http.Error(w, err.Error(), http.StatusBadRequest)
@@ -95,6 +105,10 @@ func (api *daemonAPI) powerServer(w http.ResponseWriter, r *http.Request) {
 
 func (api *daemonAPI) deleteServer(w http.ResponseWriter, r *http.Request) {
         id := r.PathValue("id")
+        if !safeServerID(id) {
+                http.Error(w, "invalid server id", http.StatusBadRequest)
+                return
+        }
         if _, ok := api.store.get(id); !ok {
                 http.Error(w, "not found", http.StatusNotFound)
                 return
@@ -108,6 +122,11 @@ func (api *daemonAPI) deleteServer(w http.ResponseWriter, r *http.Request) {
         if err := api.store.delete(id); err != nil {
                 http.Error(w, err.Error(), http.StatusInternalServerError)
                 return
+        }
+        // ?purge=1 also deletes the files (used after a node-to-node transfer).
+        if r.URL.Query().Get("purge") == "1" {
+                _ = os.RemoveAll(api.serverDir(id))
+                _ = os.RemoveAll(api.backupsDir(id))
         }
         writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
@@ -262,3 +281,6 @@ func (api *daemonAPI) consoleWS(w http.ResponseWriter, r *http.Request) {
                 }
         }
 }
+
+
+
