@@ -13,6 +13,8 @@ import { ServersPage } from "./pages/Servers";
 import { ServerDetail } from "./pages/ServerDetail";
 import { ServerWizard } from "./pages/ServerWizard";
 import { AdminOverview, BrandingTab, DiscordTab, EggsTab, NodesTab, ServersTab, UsersTab } from "./pages/Admin";
+import { AllocationsTab } from "./pages/AdminAllocations";
+import { ActivityTab } from "./pages/AdminActivity";
 import { BrandProvider } from "./brand/BrandContext";
 
 export default function App() {
@@ -122,6 +124,26 @@ export default function App() {
                 <RequireAdmin>
                   <AdminShell>
                     <DiscordTab />
+                  </AdminShell>
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/allocations"
+              element={
+                <RequireAdmin>
+                  <AdminShell>
+                    <AllocationsTab />
+                  </AdminShell>
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/admin/activity"
+              element={
+                <RequireAdmin>
+                  <AdminShell>
+                    <ActivityTab />
                   </AdminShell>
                 </RequireAdmin>
               }
