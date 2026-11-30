@@ -53,6 +53,7 @@ import { newTotpSecret, otpauthUri, verifyTotp } from "./totp.js";
 import { smtpConfig, smtpConfigured, sendMail } from "./mailer.js";
 import { s3Config, s3Enabled, s3Get, s3List, s3Test } from "./s3.js";
 import { webhookConfig, webhookEnabled, testWebhook, DEFAULT_EVENTS } from "./webhooks.js";
+import { heartbeatConfig, saveHeartbeatConfig, sendHeartbeat } from "./heartbeat.js";
 import { backupDatabase, backupDir, dbBackupConfig, saveDbBackupConfig } from "./dbbackup.js";
 import QRCode from "qrcode";
 import {
@@ -1238,18 +1239,26 @@ app.post("/api/admin/s3/test", { preHandler: rateLimit({ name: "s3-test", max: 5
 
 app.get("/api/admin/webhooks", async (req, reply) => {
   if (!requireAdmin(req as Authed, reply)) return;
-  return webhookConfig();
+  return { ...webhookConfig(), heartbeat: heartbeatConfig() };
 });
 
 app.patch("/api/admin/webhooks", async (req, reply) => {
   if (!requireAdmin(req as Authed, reply)) return;
-  const body = (req.body ?? {}) as { url?: string; secret?: string; events?: string };
+  const body = (req.body ?? {}) as {
+    url?: string; secret?: string; events?: string; heartbeatEnabled?: boolean; heartbeatMinutes?: number;
+  };
+  if (body.heartbeatEnabled !== undefined || body.heartbeatMinutes !== undefined) {
+    saveHeartbeatConfig({
+      enabled: body.heartbeatEnabled,
+      minutes: body.heartbeatMinutes,
+    });
+  }
   const url = String(body.url ?? "").trim();
   if (!url) {
     deleteSetting("webhook_url");
     deleteSetting("webhook_secret");
     deleteSetting("webhook_events");
-    return webhookConfig();
+    return { ...webhookConfig(), heartbeat: heartbeatConfig() };
   }
   if (!/^https?:\/\//i.test(url)) return reply.status(400).send({ error: "Webhook URL must start with http:// or https://" });
   setSetting("webhook_url", url);
@@ -1257,7 +1266,7 @@ app.patch("/api/admin/webhooks", async (req, reply) => {
   setSetting("webhook_events", events.slice(0, 500));
   if (typeof body.secret === "string" && body.secret !== "") setSetting("webhook_secret", body.secret);
   logActivity((req as Authed).user, "admin.webhook_update", new URL(url).host, { events }, req.ip);
-  return webhookConfig();
+  return { ...webhookConfig(), heartbeat: heartbeatConfig() };
 });
 
 app.post("/api/admin/webhooks/test", { preHandler: rateLimit({ name: "webhook-test", max: 5, windowMs: 60_000 }) }, async (req, reply) => {
@@ -1266,6 +1275,18 @@ app.post("/api/admin/webhooks/test", { preHandler: rateLimit({ name: "webhook-te
     return { ok: true, ...(await testWebhook()) };
   } catch (e) {
     return reply.status(502).send({ error: e instanceof Error ? e.message : "Webhook test failed" });
+  }
+});
+
+app.post("/api/admin/webhooks/heartbeat", { preHandler: rateLimit({ name: "webhook-heartbeat", max: 5, windowMs: 60_000 }) }, async (req, reply) => {
+  if (!requireAdmin(req as Authed, reply)) return;
+  if (!webhookEnabled()) return reply.status(400).send({ error: "Save a webhook URL first" });
+  try {
+    await sendHeartbeat("online");
+    logActivity((req as Authed).user, "admin.heartbeat_test", "webhook", {}, req.ip);
+    return { ok: true };
+  } catch (e) {
+    return reply.status(502).send({ error: e instanceof Error ? e.message : "Heartbeat delivery failed" });
   }
 });
 
@@ -1724,6 +1745,7 @@ app.get("/api/admin/nodes", async (req, reply) => {
     token: "",
     token_hint: n.token_hint ?? "••••",
     hasToken: Boolean(n.token),
+    heartbeatEnabled: n.heartbeat_enabled !== 0,
     created_at: n.created_at,
   }));
   return { nodes };
@@ -1743,9 +1765,10 @@ app.post("/api/admin/nodes", async (req, reply) => {
     host,
     daemon_port: Number(body.daemonPort) || 8080,
     token,
+    heartbeat_enabled: body.heartbeatEnabled === false ? 0 : 1,
     created_at: now(),
   };
-  db.prepare("INSERT INTO nodes (id, name, host, daemon_port, token_enc, token_hint, token, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?)").run(
+  db.prepare("INSERT INTO nodes (id, name, host, daemon_port, token_enc, token_hint, token, created_at, heartbeat_enabled) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)").run(
     node.id,
     node.name,
     node.host,
@@ -1753,6 +1776,7 @@ app.post("/api/admin/nodes", async (req, reply) => {
     encryptNodeToken(token),
     maskToken(token),
     node.created_at,
+    node.heartbeat_enabled,
   );
   logActivity((req as Authed).user, "node.create", name, { host, daemonPort: node.daemon_port }, req.ip);
   // Plaintext token is returned exactly once, at creation time.
@@ -1770,6 +1794,9 @@ app.patch("/api/admin/nodes/:nid", async (req, reply) => {
     name: body.name ? String(body.name).trim() : node.name,
     host: body.host ? String(body.host).trim() : node.host,
     daemon_port: Number(body.daemonPort) || node.daemon_port,
+    heartbeat_enabled: body.heartbeatEnabled === undefined
+      ? (node.heartbeat_enabled ?? 1)
+      : (body.heartbeatEnabled ? 1 : 0),
   };
   let tokenHint = node.token_hint ?? "••••";
   if (body.token) {
@@ -1782,9 +1809,9 @@ app.patch("/api/admin/nodes/:nid", async (req, reply) => {
     tokenHint = maskToken(newToken);
   }
   db.prepare(
-    "UPDATE nodes SET name = ?, host = ?, daemon_port = ? WHERE id = ?",
-  ).run(upd.name, upd.host, upd.daemon_port, nid);
-  logActivity((req as Authed).user, "node.update", upd.name, { host: upd.host, tokenRotated: Boolean(body.token) }, req.ip);
+    "UPDATE nodes SET name = ?, host = ?, daemon_port = ?, heartbeat_enabled = ? WHERE id = ?",
+  ).run(upd.name, upd.host, upd.daemon_port, upd.heartbeat_enabled, nid);
+  logActivity((req as Authed).user, "node.update", upd.name, { host: upd.host, tokenRotated: Boolean(body.token), heartbeatEnabled: Boolean(upd.heartbeat_enabled) }, req.ip);
   return { node: { id: nid, ...upd, token: "", token_hint: tokenHint } };
 });
 
@@ -2527,6 +2554,16 @@ let serving = false;
 let servePromise: Promise<void> | null = null;
 let stopped = false;
 
+async function gracefulExit(code = 0): Promise<void> {
+  if (serving) {
+    try { await sendHeartbeat("offline"); } catch { /* best effort */ }
+  }
+  process.exit(code);
+}
+
+process.once("SIGTERM", () => { void gracefulExit(0); });
+process.once("SIGINT", () => { void gracefulExit(0); });
+
 async function serve(): Promise<void> {
   if (servePromise) return servePromise;
   servePromise = (async () => {
@@ -2558,7 +2595,7 @@ if ((process.env.AETHER_HA_ENABLED ?? "").toLowerCase() === "true") {
         stopped = true;
         lease.release();
         await app.close();
-        process.exit(0);
+        await gracefulExit(0);
       }
     } catch (e) {
       console.error("[ha] lease check failed", e);

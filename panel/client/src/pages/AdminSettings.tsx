@@ -40,7 +40,7 @@ function OkBox({ msg }: { msg: string | null }) {
 
 interface SecurityState { require2fa: boolean; smtpConfigured: boolean; s3Configured: boolean; webhookConfigured: boolean; }
 interface SmtpState { host: string; port: number; secure: boolean; user: string; from: string; hasPassword: boolean; configured: boolean; }
-interface WebhookState { url: string; secret: string; events: string; configured: boolean; }
+interface WebhookState { url: string; secret: string; events: string; configured: boolean; heartbeat: { enabled: boolean; minutes: number }; }
 interface DbBackupState {
   enabled: boolean; everyHours: number; keep: number; uploadToS3: boolean;
   dir: string; s3Configured: boolean;
@@ -351,6 +351,8 @@ function WebhookCard() {
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [events, setEvents] = useState("server.*,backup.*,user.*,node.*,admin.*");
+  const [heartbeatEnabled, setHeartbeatEnabled] = useState(false);
+  const [heartbeatMinutes, setHeartbeatMinutes] = useState(3);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -359,6 +361,8 @@ function WebhookCard() {
   const load = useCallback(() => {
     api<WebhookState>("/api/admin/webhooks").then((d) => {
       setState(d); setUrl(d.url); setEvents(d.events);
+      setHeartbeatEnabled(Boolean(d.heartbeat?.enabled));
+      setHeartbeatMinutes(d.heartbeat?.minutes ?? 3);
     }).catch((e) => toast.pushError(e));
   }, [toast]);
   useEffect(() => { load(); }, [load]);
@@ -367,7 +371,7 @@ function WebhookCard() {
     e.preventDefault();
     setErr(null); setOk(null); setBusy(true);
     try {
-      const d = await api<WebhookState>("/api/admin/webhooks", { method: "PATCH", body: { url, secret, events } });
+      const d = await api<WebhookState>("/api/admin/webhooks", { method: "PATCH", body: { url, secret, events, heartbeatEnabled, heartbeatMinutes } });
       setState(d); setSecret("");
       toast.push(url ? "Webhook saved" : "Webhook disabled", "success");
     } catch (e2) {
@@ -385,6 +389,16 @@ function WebhookCard() {
     } finally { setTesting(false); }
   }
 
+  async function testHeartbeat() {
+    setErr(null); setOk(null); setTesting(true);
+    try {
+      await api("/api/admin/webhooks/heartbeat", { method: "POST" });
+      setOk("Heartbeat sent — check your webhook receiver");
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Heartbeat failed");
+    } finally { setTesting(false); }
+  }
+
   return (
     <section className="card">
       <CardHead icon={<IconActivity size={17} />} title="Webhooks" sub="Mirror activity events to an HTTP endpoint with a signed payload." />
@@ -399,6 +413,19 @@ function WebhookCard() {
         <p className="rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] leading-[1.55] text-text-3">
           Each POST contains <span className="mono">{"{ event, at, data }"}</span> and an <span className="mono">X-Aether-Signature: sha256=…</span> HMAC of the raw body using your secret.
         </p>
+        <div className="mt-[4px] rounded-[12px] border border-border bg-white/2 px-[13px] py-[12px]">
+          <p className="text-[12.5px] font-semibold text-white">Heartbeat / uptime pings</p>
+          <p className="mt-[3px] text-[11px] leading-[1.5] text-text-3">Send a signed <span className="mono">panel.heartbeat</span> message with panel status plus which nodes are online/offline. Missing pings mean the panel is offline. Nodes with the heartbeat switch disabled are hidden from the payload.</p>
+          <div className="mt-[11px] flex flex-wrap items-end gap-[10px]">
+            <label className="flex items-center gap-[7px] text-[12px] text-text-2"><input type="checkbox" checked={heartbeatEnabled} onChange={(e) => setHeartbeatEnabled(e.target.checked)} /> Enabled</label>
+            <label className="flex items-center gap-[8px] text-[12px] text-text-2">Every
+              <select className={FIELD + " !w-[80px]"} value={heartbeatMinutes} onChange={(e) => setHeartbeatMinutes(Number(e.target.value))}>
+                {[2, 3, 4, 5].map((m) => <option key={m} value={m}>{m} min</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void testHeartbeat()} disabled={testing || !state?.configured}>Send heartbeat now</button>
+          </div>
+        </div>
         <ErrorBox msg={err} />
         <OkBox msg={ok} />
         <div className="flex flex-wrap justify-end gap-[9px]">

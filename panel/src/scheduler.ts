@@ -1,8 +1,10 @@
 import { daemonFetch } from "./daemon.js";
 import { db, type Node } from "./db.js";
 import { scheduledBackup } from "./dbbackup.js";
+import { heartbeatConfig, sendHeartbeat } from "./heartbeat.js";
 
 const CHECK_INTERVAL = 60_000; // 1 minute
+let lastHeartbeat = 0;
 
 /**
  * Scheduled backups: servers with backup_every_hours > 0 are snapshotted on
@@ -16,6 +18,15 @@ export function startScheduler() {
 }
 
 async function run() {
+  const hb = heartbeatConfig();
+  if (hb.enabled && Date.now() - lastHeartbeat >= hb.minutes * 60_000) {
+    lastHeartbeat = Date.now();
+    try {
+      await sendHeartbeat("online");
+    } catch (e) {
+      console.warn("[scheduler] heartbeat webhook failed", e);
+    }
+  }
   try {
     const backup = await scheduledBackup();
     if (backup) console.log(`[scheduler] panel database backed up (${backup.name}, ${backup.sizeBytes} bytes)`);

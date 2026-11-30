@@ -552,6 +552,11 @@ try {
   db.exec("ALTER TABLE nodes ADD COLUMN token_hint TEXT NOT NULL DEFAULT ''");
 } catch { /* column exists */ }
 
+// Per-node switch for heartbeat webhooks (hidden/internal nodes can opt out).
+try {
+  db.exec("ALTER TABLE nodes ADD COLUMN heartbeat_enabled INTEGER NOT NULL DEFAULT 1");
+} catch { /* column exists */ }
+
 /** App-wide secret: AETHER_SECRET env or an auto-generated value in settings.
  *  Changing it invalidates stored node tokens — re-enter them in the admin UI. */
 function resolveSecret(): string {
@@ -631,6 +636,7 @@ export interface Node {
   token: string;
   token_hint?: string;
   created_at: number;
+  heartbeat_enabled?: number | null;
 }
 
 export interface NodeRow {
@@ -642,6 +648,7 @@ export interface NodeRow {
   token_enc: string;
   token_hint: string;
   created_at: number;
+  heartbeat_enabled: number;
 }
 
 export function nodeFromRow(row: NodeRow): Node {

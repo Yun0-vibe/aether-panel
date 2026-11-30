@@ -69,6 +69,13 @@ export function notifyWebhook(
   }
 }
 
+/** Send an event explicitly, ignoring the event filter (used by heartbeats). */
+export async function sendWebhook(event: string, data: unknown): Promise<{ status: number; body: string }> {
+  const cfg = webhookConfig();
+  if (!cfg.configured) throw new Error("Webhook URL is not configured");
+  return deliver(cfg, event, data);
+}
+
 /** Admin "send test" button — awaited and reports failures. */
 export async function testWebhook(): Promise<{ status: number; body: string }> {
   const cfg = webhookConfig();

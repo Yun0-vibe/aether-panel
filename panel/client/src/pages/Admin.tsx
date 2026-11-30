@@ -12,7 +12,7 @@ import { useTilt } from "../hooks/useTilt";
 import { useCountUp } from "../hooks/useCountUp";
 
 type AdminUser = User;
-interface Node { id: string; name: string; host: string; daemonPort: number; token?: string; token_hint?: string; hasToken?: boolean; }
+interface Node { id: string; name: string; host: string; daemonPort: number; token?: string; token_hint?: string; hasToken?: boolean; heartbeatEnabled?: boolean; }
 interface AdminServer extends Omit<ServerSummary, "node"> {
   env?: Record<string, string>; memoryMB?: number; cpus?: number; ports?: EggPort[];
   diskLimitMB?: number; suspended?: boolean; networkMode?: string;
@@ -522,11 +522,12 @@ function NodeForm({ initial, onSubmit, done }: { initial?: Node; onSubmit: (body
   const [host, setHost] = useState(initial?.host ?? "");
   const [daemonPort, setDaemonPort] = useState(initial?.daemonPort ?? 8080);
   const [token, setToken] = useState(initial?.token ?? "");
+  const [heartbeatEnabled, setHeartbeatEnabled] = useState(initial?.heartbeatEnabled ?? true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(null); setBusy(true);
-    try { await onSubmit({ name, host, daemonPort, token }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save node"); } finally { setBusy(false); }
+    try { await onSubmit({ name, host, daemonPort, token, heartbeatEnabled }); done(); } catch (e) { setErr(e instanceof ApiError ? e.message : "Failed to save node"); } finally { setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-[15px]">
@@ -534,6 +535,7 @@ function NodeForm({ initial, onSubmit, done }: { initial?: Node; onSubmit: (body
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Host</span><input className={FIELD} value={host} onChange={(e) => setHost(e.target.value)} required /></label>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Daemon port</span><input className={FIELD} type="number" value={daemonPort} onChange={(e) => setDaemonPort(Number(e.target.value) || 8080)} required /></label>
       <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Node token</span><input className={FIELD} value={token} onChange={(e) => setToken(e.target.value)} required /></label>
+      <label className="flex items-center gap-[9px] text-[12.5px] text-text-2"><input type="checkbox" checked={heartbeatEnabled} onChange={(e) => setHeartbeatEnabled(e.target.checked)} /> Include this node in heartbeat webhooks. Turn off for hidden/internal nodes.</label>
       {err && <div className="flex items-center gap-[8px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.1)] px-[13px] py-[10px] text-[12.5px] text-red-400">{err}</div>}
       <div className="mt-[4px] flex justify-end gap-[9px]">
         <button type="button" className="btn btn-ghost" onClick={done}>Cancel</button>

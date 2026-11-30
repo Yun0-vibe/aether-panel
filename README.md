@@ -34,7 +34,7 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 - **Suspend & reinstall** — stop a server and block power-on, or re-run an egg's install script in a one-shot container.
 - **Disk quotas** — per-server limits enforced by the daemon, with live usage bars in the server console.
 - **S3 backups** — copy snapshots to S3/R2/B2/MinIO and restore straight from the bucket.
-- **Webhooks** — signed HMAC-SHA256 activity events to any HTTP endpoint.
+- **Webhooks** — signed HMAC-SHA256 activity events to any HTTP endpoint, plus a 2–5 minute uptime heartbeat reporting panel status and node health (nodes can opt out).
 - **Per-server databases** — generated MySQL/Redis credentials, optionally provisioned in a configured engine container.
 - **Production hardening** — native panel TLS, daemon IP allowlists, live resource updates, panel DB backups with S3 off-site copy, and per-server Docker network modes.
 - **Active/passive HA** — multiple panel instances share one database and elect a leader with an atomic lease; the standby takes over automatically.
@@ -136,6 +136,7 @@ git push -u origin main
 - **API keys**: only a SHA-256 hash is stored; plaintext is returned once. A password reset revokes all of a user's keys and sessions.
 - **Password reset**: one-hour, single-use, hashed tokens sent over SMTP (implicit TLS or STARTTLS); reset requests never reveal whether an email exists.
 - **S3 & webhooks**: bucket credentials, SMTP secrets and webhook secrets live in the panel settings table; webhook payloads are HMAC-signed and S3 uploads use AWS SigV4.
+- **Heartbeat**: every 2–5 minutes the leader sends `panel.heartbeat` with panel uptime and per-node health; a final `offline` heartbeat is sent on graceful shutdown. Missing pings indicate an unclean outage. Hidden nodes are omitted from the payload.
 - **Disk quotas**: the daemon counts a server's directory before file writes/uploads and refuses writes past the limit.
 - The panel forbids public indexing (`noindex` + `robots.txt`). Sign-ups are **open by
   default**; admins can flip them off in Users ▸ registration switch, or force-close with
@@ -246,7 +247,8 @@ Admin only:
 - `GET/PATCH /api/admin/registration` · `GET/PATCH /api/admin/branding` · `GET/PATCH /api/admin/discord`
 - `GET/PATCH /api/admin/security` — `require2fa` policy · `GET/PATCH /api/admin/smtp` + `POST /api/admin/smtp/test`
 - `GET/PATCH /api/admin/s3` + `POST /api/admin/s3/test` — off-site backups
-- `GET/PATCH /api/admin/webhooks` + `POST /api/admin/webhooks/test` — signed event delivery
+- `GET/PATCH /api/admin/webhooks` + `POST /api/admin/webhooks/test` — signed event delivery and heartbeat settings (`heartbeatEnabled`, `heartbeatMinutes` 2–5); `POST /api/admin/webhooks/heartbeat` sends one now
+- Node create/patch accepts `heartbeatEnabled: false` to hide that node from heartbeat payloads
 - `GET/PATCH /api/admin/database-backup` + `POST /api/admin/database-backup/run` — SQLite snapshots
 
 ### Panel ↔ Daemon (`http://node:8080/v1/*`, `Authorization: Bearer <token>`)
