@@ -500,7 +500,10 @@ export function seedEggs() {
        install_image=excluded.install_image, install_script=excluded.install_script`,
   );
   for (const e of EGG_SEED) {
-    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, e.memory_mb, e.cpus, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null, e.install_image ?? null, e.install_script ?? null);
+    const lite = process.env.AETHER_CODESPACES === "true";
+    const memory = lite ? Math.min(e.memory_mb, 1024) : e.memory_mb;
+    const cpu = lite ? Math.min(e.cpus, 1) : e.cpus;
+    ins.run(e.id, e.name, e.description, e.image, e.ports, e.env, memory, cpu, e.sort, nestFor(e.id), e.startup ?? null, e.rcon_port ?? null, e.install_image ?? null, e.install_script ?? null);
   }
 }
 

@@ -8,12 +8,19 @@
       "moby": false
     }
   },
-  "forwardPorts": [3000, 5173, 8080],
+  "forwardPorts": [3000, 5173, 8080, 2022, 25565],
   "portsAttributes": {
     "3000": { "label": "Panel (API + client)", "onAutoForward": "openBrowser" },
     "5173": { "label": "Client dev server", "onAutoForward": "silent" },
-    "8080": { "label": "Daemon", "onAutoForward": "invisible" }
+    "8080": { "label": "Daemon", "onAutoForward": "invisible" },
+    "2022": { "label": "SFTP", "onAutoForward": "silent" },
+    "25565": { "label": "Minecraft Java", "onAutoForward": "notify" }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
-  "remoteEnv": { "AETHER_TOKEN": "dev-codespace-token" }
+  "remoteEnv": {
+    "AETHER_TOKEN": "dev-codespace-token",
+    "AETHER_SECRET": "aether-codespace-secret-change-me",
+    "AETHER_SCOPED_TOKENS": "true",
+    "AETHER_CODESPACES": "true"
+  }
 }

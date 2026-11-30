@@ -2554,6 +2554,18 @@ let serving = false;
 let servePromise: Promise<void> | null = null;
 let stopped = false;
 
+/** In Codespaces, pre-register the local daemon so the user only has to register an account. */
+function bootstrapCodespaceNode() {
+  if (String(process.env.AETHER_CODESPACES ?? "").toLowerCase() !== "true") return;
+  const count = (db.prepare("SELECT COUNT(*) AS c FROM nodes").get() as { c: number }).c;
+  if (count > 0) return;
+  const token = process.env.AETHER_TOKEN || "dev-codespace-token";
+  db.prepare(
+    "INSERT INTO nodes (id, name, host, daemon_port, token_enc, token_hint, token, created_at, heartbeat_enabled) VALUES (?, ?, ?, ?, ?, ?, '', ?, 1)",
+  ).run(id(), "Codespace", "127.0.0.1", 8080, encryptNodeToken(token), maskToken(token), now());
+  console.log("[codespace] auto-created node 'Codespace' (127.0.0.1:8080)");
+}
+
 async function gracefulExit(code = 0): Promise<void> {
   if (serving) {
     try { await sendHeartbeat("offline"); } catch { /* best effort */ }
@@ -2567,6 +2579,7 @@ process.once("SIGINT", () => { void gracefulExit(0); });
 async function serve(): Promise<void> {
   if (servePromise) return servePromise;
   servePromise = (async () => {
+    bootstrapCodespaceNode();
     await app.ready();
     setWsServer(app.server);
     startScheduler();

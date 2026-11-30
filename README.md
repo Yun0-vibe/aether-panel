@@ -45,17 +45,17 @@ A multi-tenant management panel in the spirit of Pterodactyl: deploy Minecraft, 
 Your machine only needs GitHub — the panel, daemon, and Docker all run in the cloud:
 
 1. On the repo page: **Code ▸ Codespaces ▸ Create codespace on main**.
-2. Wait for the setup script (installs deps, builds the daemon — Docker-in-Docker is included, so real game server containers can run inside the codespace).
-3. In the codespace terminal: `bash scripts/dev.sh`
-4. Port **3000** auto-forwards and opens in your browser.
-5. Register once → that account is **admin**.
-6. Admin ▸ Nodes → add a node: `host: 127.0.0.1`, `daemonPort: 8080`, leave the token blank to auto-generate one (or paste `dev-codespace-token`, matching the daemon env in the dev container).
-7. Admin ▸ Servers → e.g. a Minecraft server:
-   - pick the **Minecraft Java** egg, set env (`EULA=TRUE` comes pre-filled),
-   - image: `itzg/minecraft-server`, port: `25565`, memoryMB: `2048`, cpus: `1`
-8. Click the server ▸ **Start** and watch the console — when it says "Done", the address is
-   `<codespace-url>:25565` (forward port 25565 as **public** in the Codespaces Ports panel).
-9. Once the server is up, the **Players** tab works out of the box (RCON is pre-enabled on the egg).
+2. Wait for setup — it installs deps, builds the daemon, **starts everything automatically**,
+   and pre-registers the local node. No terminal commands needed.
+3. Port **3000** auto-opens and forwards to your browser.
+4. Register once → that account is **admin**.
+5. Admin ▸ Servers → e.g. a Minecraft Java server. Egg defaults are capped at 1 vCPU / 1 GB
+   in Codespaces so they fit smaller machines.
+6. Start the server and watch the console. Ports **25565** (Minecraft) and **2022** (SFTP)
+   are forwarded automatically; use the Codespaces URL/host for clients that need it.
+
+Everything is automatic: node registration, port forwarding, scoped tokens and low-memory
+presets. You can still change any of it later from the admin panel.
 
 ## One-command install (fresh codespace, VPS or box)
 
