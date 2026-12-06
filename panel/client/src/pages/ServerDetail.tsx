@@ -214,6 +214,7 @@ interface StartupInfo {
 function StartupTab({ id }: { id: string }) {
   const toast = useToast();
   const [info, setInfo] = useState<StartupInfo | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [command, setCommand] = useState("");
   const [rows, setRows] = useState<Array<{ k: string; v: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -221,12 +222,15 @@ function StartupTab({ id }: { id: string }) {
 
   const load = useCallback(async () => {
     try {
+      setLoadErr(null);
       const d = await api<{ startup: StartupInfo }>(`/api/servers/${encodeURIComponent(id)}/startup`);
       setInfo(d.startup);
       setCommand(d.startup.command);
       setRows(Object.entries(d.startup.env).map(([k, v]) => ({ k, v })));
     } catch (e) {
-      toast.pushError(e instanceof ApiError ? e.message : "Failed to load startup settings");
+      const msg = e instanceof ApiError ? e.message : "Failed to load startup settings";
+      setLoadErr(msg);
+      toast.pushError(msg);
     }
   }, [id, toast]);
   useEffect(() => { void load(); }, [load]);
@@ -255,6 +259,15 @@ function StartupTab({ id }: { id: string }) {
     } finally { setDetecting(false); }
   }
 
+  if (loadErr && !info) {
+    return (
+      <div className="card p-6 flex flex-col items-start gap-[10px] text-[13px] text-text-3">
+        <span>Could not load startup settings: {loadErr}</span>
+        <span className="text-[12px]">The panel backend may be running an older build. Restart it, then retry.</span>
+        <button className="btn btn-ghost btn-sm" onClick={() => void load()}>Retry</button>
+      </div>
+    );
+  }
   if (!info) return <div className="card p-6 text-[13px] text-text-3">Loading startup settings…</div>;
   const editable = info.canEdit;
 
@@ -477,6 +490,7 @@ export function ServerDetail() {
   const [server, setServer] = useState<(ServerSummary & { ports?: Array<{ port: number; protocol: string }> }) | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [connected, setConnected] = useState(false);
   const [lines, setLines] = useState<ConsoleLine[]>([]);
   const [input, setInput] = useState("");
@@ -536,11 +550,19 @@ export function ServerDetail() {
 
   useEffect(() => { const el = scrollRef.current; if (el) el.scrollTop = el.scrollHeight; }, [lines]);
 
+  useEffect(() => {
+    if (!stopping) return;
+    const st = (server?.status ?? "").toLowerCase();
+    if (!["running", "started", "online", "starting", "restarting"].includes(st)) setStopping(false);
+  }, [stopping, server?.status]);
+
   async function power(action: Action) {
     if (server?.suspended && ["start", "restart"].includes(action)) {
       toast.push("This server is suspended — ask an admin to unsuspend it", "error");
       return;
     }
+    if (action === "stop") setStopping(true);
+    if (action === "start" || action === "kill") setStopping(false);
     setBusy(action);
     try {
       await api(`/api/servers/${encodeURIComponent(id)}/power`, { method: "POST", body: { action } });
@@ -584,6 +606,7 @@ export function ServerDetail() {
 
   const status = server.status ?? "";
   const running = ["running", "started", "online"].includes(status.toLowerCase());
+  const starting = ["starting", "restarting"].includes(status.toLowerCase());
 
   // Tab availability follows subuser permissions; owners/admins get everything.
   const canConsole = hasServerPerm(server, "console.view", isAdmin);
@@ -639,12 +662,21 @@ export function ServerDetail() {
             <StatusBadge status={status} />
           </div>
         </div>
+        {tab === "Console" && (
         <div className="power-buttons flex gap-[8px] flex-wrap">
-          <PowerBtn label="Start" action="start" busy={busy} onClick={power} tone="green" icon={<IconPower size={16} className="flex-none" />} disabled={!canPower} />
-          <PowerBtn label="Restart" action="restart" busy={busy} onClick={power} tone="blue" icon={<IconRefresh size={16} className="flex-none" />} disabled={!canPower} />
-          <PowerBtn label="Stop" action="stop" busy={busy} onClick={power} tone="amber" icon={<IconStop size={16} className="flex-none" />} disabled={!canPower} />
-          <PowerBtn label="Kill" action="kill" busy={busy} onClick={power} tone="red" icon={<IconSkull size={16} className="flex-none" />} disabled={!canPower} />
+          {stopping ? (
+            <PowerBtn label="Kill" action="kill" busy={busy} onClick={power} tone="red" icon={<IconSkull size={16} className="flex-none" />} disabled={!canPower} />
+          ) : running || starting ? (
+            <>
+              {running && <PowerBtn label="Restart" action="restart" busy={busy} onClick={power} tone="blue" icon={<IconRefresh size={16} className="flex-none" />} disabled={!canPower} />}
+              <PowerBtn label="Stop" action="stop" busy={busy} onClick={power} tone="amber" icon={<IconStop size={16} className="flex-none" />} disabled={!canPower} />
+              <PowerBtn label="Kill" action="kill" busy={busy} onClick={power} tone="red" icon={<IconSkull size={16} className="flex-none" />} disabled={!canPower} />
+            </>
+          ) : (
+            <PowerBtn label="Start" action="start" busy={busy} onClick={power} tone="green" icon={<IconPower size={16} className="flex-none" />} disabled={!canPower} />
+          )}
         </div>
+        )}
       </div>
 
       <div className="tab-nav flex gap-[4px] mb-[18px] border-b border-border overflow-x-auto lg:hidden">

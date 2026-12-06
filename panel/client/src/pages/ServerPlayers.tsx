@@ -65,6 +65,7 @@ export function PlayersTab({ serverId }: { serverId: string }) {
   }
 
   const configured = failed === null || !failed.includes("RCON is not configured");
+  const unreachable = failed !== null && /connection refused|dial failed|no route/i.test(failed);
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -119,7 +120,15 @@ export function PlayersTab({ serverId }: { serverId: string }) {
           ) : (
             <div className="flex items-start gap-[9px] rounded-lg border border-red-500/30 bg-[rgba(248,113,113,0.08)] px-[13px] py-[11px] text-[12.5px] leading-[1.6] text-red-400">
               <IconAlert size={15} className="mt-[1px] flex-none" />
-              <span>{failed}</span>
+              <span>
+                {failed}
+                {unreachable && (
+                  <span className="mt-[4px] block text-text-3">
+                    RCON only answers while the server is running. Start it from the Console tab, and make sure
+                    <span className="mono"> ENABLE_RCON=TRUE</span> and <span className="mono">RCON_PASSWORD</span> match the preset env.
+                  </span>
+                )}
+              </span>
             </div>
           )}
         </section>
