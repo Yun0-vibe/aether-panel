@@ -232,7 +232,7 @@ const EGG_SEED: Egg[] = [
     rcon_port: 25575,
     install_image: "alpine:3.20",
     install_script: 'cd /data && if [ ! -f eula.txt ]; then echo "eula=true" > eula.txt; fi',
-    startup_detect: 'if [ -f server.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar server.jar nogui"; elif [ -f paper.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar paper.jar nogui"; elif [ -f fabric-server-launch.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar fabric-server-launch.jar nogui"; elif [ -f forge.jar ]; then echo "java -Xms128M -Xmx$MEMORY -jar forge.jar nogui"; fi',
+    startup_detect: 'jar=$(ls minecraft_server*.jar server.jar paper*.jar fabric-server-launch.jar forge*.jar 2>/dev/null | head -n1); if [ -n "$jar" ]; then echo "java -Xms128M -Xmx${MEMORY:-1024M} -jar $jar nogui"; fi',
   },
   {
     id: "minecraft-bedrock",
