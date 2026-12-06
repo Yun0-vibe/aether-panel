@@ -325,13 +325,20 @@ function StartupTab({ id }: { id: string }) {
             value={command}
             onChange={(e) => setCommand(e.target.value)}
             disabled={!editable}
-            placeholder="java -Xms128M -Xmx1024M -jar server.jar nogui"
+            placeholder={isMc ? "/start (image default)" : "java -Xms128M -Xmx1024M -jar server.jar nogui"}
             spellCheck={false}
           />
           <button className="btn btn-ghost" type="button" onClick={() => void detect()} disabled={!editable || detecting}>
             {detecting ? <span className="btn-spinner" /> : null}{detecting ? "Detecting…" : "Detect"}
           </button>
         </div>
+        {isMc && !command && (
+          <p className="text-[11.5px] leading-[1.6] text-text-3">
+            The itzg Minecraft image starts the server itself (<span className="mono">/start</span>) and downloads
+            the jar chosen by <span className="mono">TYPE</span>/<span className="mono">VERSION</span> — there is no
+            fixed <span className="mono">server.jar</span> to point at. Leave this empty unless you want to override it.
+          </p>
+        )}
       </section>
 
       {isMc && (

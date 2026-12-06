@@ -1631,6 +1631,7 @@ app.patch("/api/servers/:id", async (req, reply) => {
   if (body.name !== undefined) {
     const name = String(body.name).trim();
     if (!name || name.length > 64) return reply.status(400).send({ error: "invalid name" });
+    if (/[\\/]/.test(name)) return reply.status(400).send({ error: "server names cannot contain slashes" });
     db.prepare("UPDATE servers SET name = ? WHERE id = ?").run(name, s.id);
     logActivity(user, "server.rename", s.name, { name }, req.ip);
   }
@@ -2201,7 +2202,7 @@ function parseServerFields(body: any) {
     return null;
   }
   return {
-    name: String(body.name ?? "").trim(),
+    name: String(body.name ?? "").trim().replace(/[\\/]+/g, "-"),
     user_id: String(body.userId ?? ""),
     node_id: String(body.nodeId ?? ""),
     image: String(body.image ?? "").trim(),

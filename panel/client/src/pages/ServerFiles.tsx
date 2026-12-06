@@ -79,6 +79,7 @@ export function FilesTab({ serverId }: { serverId: string }) {
   async function newFile() {
     const name = window.prompt("New file name (relative to current directory):");
     if (!name || !name.trim()) return;
+    if (!validEntryName(name.trim())) { toast.push("Names can't contain / or \\", "error"); return; }
     try {
       await api(`${base}/files/write`, { method: "POST", body: { path: joinPath(dir, name.trim()), content: "" } });
       toast.push(`Created ${name.trim()}`, "success");
@@ -87,10 +88,12 @@ export function FilesTab({ serverId }: { serverId: string }) {
     } catch (e) { toast.pushError(e instanceof ApiError ? e.message : "Failed to create file"); }
   }
   function dirOf(p: string) { const idx = p.lastIndexOf("/"); return idx === -1 ? "" : p.slice(0, idx); }
+  function validEntryName(name: string) { return name.length > 0 && name !== "." && name !== ".." && !/[\\/]/.test(name); }
 
   async function newFolder() {
     const name = window.prompt("New folder name (relative to current directory):");
     if (!name || !name.trim()) return;
+    if (!validEntryName(name.trim())) { toast.push("Names can't contain / or \\", "error"); return; }
     try {
       await api(`${base}/files`, { method: "POST", body: { action: "mkdir", path: joinPath(dir, name.trim()) } });
       toast.push(`Created folder ${name.trim()}`, "success");
@@ -103,6 +106,7 @@ export function FilesTab({ serverId }: { serverId: string }) {
   function renameEntry(e: FileEntry) {
     const to = window.prompt(`Rename "${e.name}" to:`, e.name);
     if (!to || !to.trim() || to.trim() === e.name) return;
+    if (!validEntryName(to.trim())) { toast.push("Names can't contain / or \\", "error"); return; }
     void (async () => {
       try {
         await api(`${base}/files`, { method: "POST", body: { action: "rename", path: joinPath(dir, e.name), to: joinPath(dir, to.trim()) } });
