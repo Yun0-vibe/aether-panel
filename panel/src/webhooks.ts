@@ -33,20 +33,55 @@ function signature(secret: string, body: string): string {
   return `sha256=${crypto.createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;
 }
 
+/** Discord webhook URLs expect Discord's own payload shape, not ours. */
+function isDiscordWebhook(url: string): boolean {
+  return /^https:\/\/(?:discord|discordapp|ptb\.discord|canary\.discord)\.com\/api\/webhooks\//i.test(url);
+}
+
+function discordPayload(event: string, data: unknown): Record<string, unknown> {
+  const d = (data ?? {}) as Record<string, unknown>;
+  const fields: Array<{ name: string; value: string; inline?: boolean }> = [];
+  for (const key of ["target", "user", "ip"] as const) {
+    if (d[key]) fields.push({ name: key[0].toUpperCase() + key.slice(1), value: String(d[key]).slice(0, 1024), inline: true });
+  }
+  let description: string | undefined;
+  if (d.detail !== undefined) {
+    try {
+      description = "```json\n" + JSON.stringify(d.detail, null, 2).slice(0, 3800) + "\n```";
+    } catch {
+      description = String(d.detail).slice(0, 3800);
+    }
+  }
+  return {
+    username: "Aether Panel",
+    embeds: [
+      {
+        title: event.slice(0, 256),
+        color: 0x4f9bed,
+        description,
+        fields: fields.slice(0, 25),
+        footer: { text: "Aether Panel" },
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
 async function deliver(cfg: WebhookConfig, event: string, data: unknown): Promise<{ status: number; body: string }> {
-  const body = JSON.stringify({
-    event,
-    at: new Date().toISOString(),
-    data,
-  });
+  const discord = isDiscordWebhook(cfg.url);
+  const body = JSON.stringify(
+    discord ? discordPayload(event, data) : { event, at: new Date().toISOString(), data },
+  );
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "aether-panel-webhook",
+    "X-Aether-Event": event,
+  };
+  // Discord does not verify our HMAC; keep the signature for generic endpoints.
+  if (!discord) headers["X-Aether-Signature"] = signature(cfg.secret, body);
   const res = await fetch(cfg.url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "aether-panel-webhook",
-      "X-Aether-Event": event,
-      "X-Aether-Signature": signature(cfg.secret, body),
-    },
+    headers,
     body,
     signal: AbortSignal.timeout(10_000),
   });

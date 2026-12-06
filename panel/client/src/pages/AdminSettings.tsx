@@ -403,7 +403,7 @@ function WebhookCard() {
     <section className="card">
       <CardHead icon={<IconActivity size={17} />} title="Webhooks" sub="Mirror activity events to an HTTP endpoint with a signed payload." />
       <form onSubmit={save} className="flex flex-col gap-[14px]">
-        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Endpoint URL</span><input className={FIELD} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/aether" /></label>
+        <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Endpoint URL</span><input className={FIELD} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/aether or https://discord.com/api/webhooks/…" /></label>
         <label className="flex flex-col gap-[7px]"><span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Signing secret {state?.configured ? "— leave blank to keep" : ""}</span><input className={FIELD} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" /></label>
         <label className="flex flex-col gap-[7px]">
           <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Events (comma-separated, * is a wildcard)</span>
@@ -412,6 +412,7 @@ function WebhookCard() {
         </label>
         <p className="rounded-lg border border-border bg-white/3 px-[13px] py-[10px] text-[11.5px] leading-[1.55] text-text-3">
           Each POST contains <span className="mono">{"{ event, at, data }"}</span> and an <span className="mono">X-Aether-Signature: sha256=…</span> HMAC of the raw body using your secret.
+          Paste a <span className="text-text-2">Discord webhook URL</span> and events are sent as Discord embeds instead (no signature needed).
         </p>
         <div className="mt-[4px] rounded-[12px] border border-border bg-white/2 px-[13px] py-[12px]">
           <p className="text-[12.5px] font-semibold text-white">Heartbeat / uptime pings</p>
