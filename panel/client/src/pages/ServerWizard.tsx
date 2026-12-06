@@ -70,6 +70,16 @@ export function ServerWizard() {
 
   const egg = (eggs ?? []).find((e) => e.id === eggId) ?? null;
 
+  // The image decides which extra setup controls make sense. Minecraft images
+  // take TYPE/VERSION/EULA env vars; everything else keeps the free-form env.
+  const image = (egg?.image ?? customImage) || "";
+  const isMinecraft = image.includes("minecraft-server");
+  const envObj = useMemo(() => parseEnvText(envText), [envText]);
+  function setEnv(key: string, value: string) {
+    const next = { ...parseEnvText(envText), [key]: value };
+    setEnvText(Object.entries(next).map(([k, v]) => `${k}=${v}`).join("\n"));
+  }
+
   const pickEgg = useCallback((e: Egg) => {
     setEggId(e.id);
     setMemoryMB(String(e.memoryMB ?? 1024));
@@ -246,6 +256,38 @@ export function ServerWizard() {
                 Claim a dedicated ip:port from the node's pool (manage blocks under Admin → Allocations). The wizard assigns it on creation.
               </span>
             </label>
+            {isMinecraft && (
+              <div className="flex flex-col gap-[12px] rounded-lg border border-border bg-white/2 p-[14px] lg:col-span-2">
+                <span className="flex items-center gap-[8px] text-[11px] font-bold uppercase tracking-wider text-text-3">
+                  <IconRocket size={13} className="flex-none text-brand" /> Minecraft setup
+                </span>
+                <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-3">
+                  <label className="flex flex-col gap-[6px]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Software</span>
+                    <select className={FIELD} value={envObj.TYPE ?? "VANILLA"} onChange={(e) => setEnv("TYPE", e.target.value)}>
+                      {["VANILLA", "PAPER", "PURPUR", "FABRIC", "FORGE", "NEOFORGE", "QUILT", "SPIGOT"].map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-[6px]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Version</span>
+                    <input className={FIELD} list="mc-versions" value={envObj.VERSION ?? "LATEST"} onChange={(e) => setEnv("VERSION", e.target.value)} placeholder="LATEST or 1.21.4" />
+                    <datalist id="mc-versions">
+                      <option value="LATEST" />
+                      <option value="SNAPSHOT" />
+                    </datalist>
+                  </label>
+                  <label className="flex items-center gap-[9px] pt-[18px] text-[12.5px] text-text-2">
+                    <input type="checkbox" checked={(envObj.EULA ?? "").toUpperCase() === "TRUE"} onChange={(e) => setEnv("EULA", e.target.checked ? "TRUE" : "FALSE")} />
+                    Accept the Minecraft EULA
+                  </label>
+                </div>
+                <span className="text-[11px] text-text-3">
+                  The image downloads the selected software and version on first boot. You can change it later in the server's Startup tab.
+                </span>
+              </div>
+            )}
             <label className="flex flex-col gap-[7px] lg:col-span-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Environment variables</span>
               <textarea
