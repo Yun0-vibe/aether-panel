@@ -174,7 +174,7 @@ export function ServerWizard() {
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[14px]">
                 {group.eggs.map((e) => (
-                  <EggCard key={e.id} egg={e} selected={eggId === e.id} onPick={pickEgg} />
+                  <EggCard key={e.id} egg={e} selected={eggId === e.id} onPick={(x) => { pickEgg(x); setStep(1); }} />
                 ))}
               </div>
             </div>
@@ -187,7 +187,7 @@ export function ServerWizard() {
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[14px]">
                 <button
-                  onClick={pickCustom}
+                  onClick={() => { pickCustom(); setStep(1); }}
                   className={`relative flex flex-col items-start gap-[8px] rounded-[18px] border border-dashed p-[18px] text-left transition-all duration-200 hover:-translate-y-[3px] ${eggId === "custom" ? "border-brand/60 bg-[rgba(79,155,237,0.10)] shadow-[0_22px_44px_-24px_rgba(79,155,237,0.55)]" : "border-border bg-surface hover:border-brand/40"}`}
                 >
                   {eggId === "custom" && (
