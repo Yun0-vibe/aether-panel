@@ -80,6 +80,15 @@ export function ServerWizard() {
     setEnvText(Object.entries(next).map(([k, v]) => `${k}=${v}`).join("\n"));
   }
 
+  // Real version list from Mojang (proxied by the panel), fetched once.
+  const [mcVersions, setMcVersions] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!isMinecraft || mcVersions !== null) return;
+    api<{ versions?: string[] }>("/api/minecraft/versions")
+      .then((d) => setMcVersions(d.versions ?? []))
+      .catch(() => setMcVersions([]));
+  }, [isMinecraft, mcVersions]);
+
   const pickEgg = useCallback((e: Egg) => {
     setEggId(e.id);
     setMemoryMB(String(e.memoryMB ?? 1024));
@@ -272,11 +281,15 @@ export function ServerWizard() {
                   </label>
                   <label className="flex flex-col gap-[6px]">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Version</span>
-                    <input className={FIELD} list="mc-versions" value={envObj.VERSION ?? "LATEST"} onChange={(e) => setEnv("VERSION", e.target.value)} placeholder="LATEST or 1.21.4" />
-                    <datalist id="mc-versions">
-                      <option value="LATEST" />
-                      <option value="SNAPSHOT" />
-                    </datalist>
+                    {mcVersions && mcVersions.length > 0 ? (
+                      <select className={FIELD} value={envObj.VERSION ?? "LATEST"} onChange={(e) => setEnv("VERSION", e.target.value)}>
+                        <option value="LATEST">LATEST (latest release)</option>
+                        <option value="SNAPSHOT">SNAPSHOT (latest snapshot)</option>
+                        {mcVersions.map((v) => (<option key={v} value={v}>{v}</option>))}
+                      </select>
+                    ) : (
+                      <input className={FIELD} value={envObj.VERSION ?? "LATEST"} onChange={(e) => setEnv("VERSION", e.target.value)} placeholder={mcVersions === null ? "Loading versions…" : "LATEST or 1.21.4"} />
+                    )}
                   </label>
                   <label className="flex items-center gap-[9px] pt-[18px] text-[12.5px] text-text-2">
                     <input type="checkbox" checked={(envObj.EULA ?? "").toUpperCase() === "TRUE"} onChange={(e) => setEnv("EULA", e.target.checked ? "TRUE" : "FALSE")} />

@@ -1510,6 +1510,32 @@ app.post("/api/servers/:id/detect", async (req, reply) => {
   }
 });
 
+/* ------------------------------------------------------------ minecraft versions */
+
+let mcVersionsCache: { at: number; versions: string[] } | null = null;
+
+/** Proxy Mojang's version manifest so the wizard can offer every release. */
+app.get("/api/minecraft/versions", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  if (mcVersionsCache && Date.now() - mcVersionsCache.at < 10 * 60_000) {
+    return { versions: mcVersionsCache.versions };
+  }
+  try {
+    const res = await fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`manifest returned ${res.status}`);
+    const data = (await res.json()) as { versions?: Array<{ id: string; type: string }> };
+    const versions = (data.versions ?? [])
+      .filter((v) => v.type === "release" || v.type === "snapshot")
+      .map((v) => v.id);
+    mcVersionsCache = { at: Date.now(), versions };
+    return { versions };
+  } catch (err: any) {
+    return reply.status(502).send({ error: `could not load Minecraft versions: ${err.message}` });
+  }
+});
+
 /* ------------------------------------------------------------ server startup & settings */
 
 /** Owners and admins manage startup/settings; subusers are read-only elsewhere. */
