@@ -9,12 +9,12 @@ import { BackupsTab } from "./ServerBackups";
 import { PlayersTab } from "./ServerPlayers";
 import { AccessTab } from "./ServerAccess";
 import { DatabasesTab } from "./ServerDatabases";
-import { IconChevronLeft, IconPower, IconRefresh, IconSkull, IconStop, IconTerminal, IconClock, IconGlobe, IconServer, IconActivity, IconCpu, IconMemory, IconCopy, IconCheck, IconUsers, IconZap, IconHardDrive, IconLock } from "../components/Icons";
+import { IconChevronLeft, IconPower, IconRefresh, IconSkull, IconStop, IconTerminal, IconClock, IconGlobe, IconServer, IconActivity, IconCpu, IconMemory, IconCopy, IconCheck, IconUsers, IconZap, IconHardDrive, IconLock, IconSettings, IconPlus, IconTrash } from "../components/Icons";
 
 interface ConsoleLine { kind: "out" | "status"; text: string; }
 
 type Action = "start" | "stop" | "restart" | "kill";
-type ServerTab = "Console" | "Players" | "Files" | "Backups" | "Databases" | "Access";
+type ServerTab = "Console" | "Players" | "Files" | "Backups" | "Databases" | "Access" | "Startup" | "Network" | "Activity" | "Settings";
 
 interface StatsSnap {
   running: boolean;
@@ -196,6 +196,280 @@ function DiskUsage({ id, limitMB }: { id: string; limitMB?: number | null }) {
   );
 }
 
+/* ------------------------------------------------------------ startup tab */
+
+interface StartupInfo {
+  command: string;
+  env: Record<string, string>;
+  image: string;
+  eggId: string | null;
+  eggName: string | null;
+  eggStartup: string | null;
+  startupDetect: string | null;
+  ports: Array<{ port: number; protocol: string }>;
+  canEdit: boolean;
+}
+
+function StartupTab({ id }: { id: string }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<StartupInfo | null>(null);
+  const [command, setCommand] = useState("");
+  const [rows, setRows] = useState<Array<{ k: string; v: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api<{ startup: StartupInfo }>(`/api/servers/${encodeURIComponent(id)}/startup`);
+      setInfo(d.startup);
+      setCommand(d.startup.command);
+      setRows(Object.entries(d.startup.env).map(([k, v]) => ({ k, v })));
+    } catch (e) {
+      toast.pushError(e instanceof ApiError ? e.message : "Failed to load startup settings");
+    }
+  }, [id, toast]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const env: Record<string, string> = {};
+      for (const r of rows) if (r.k.trim()) env[r.k.trim()] = r.v;
+      await api(`/api/servers/${encodeURIComponent(id)}/startup`, { method: "PATCH", body: { command, env } });
+      toast.push("Startup settings saved — restart the server to apply them", "success");
+      void load();
+    } catch (e) {
+      toast.pushError(e instanceof ApiError ? e.message : "Could not save startup settings");
+    } finally { setBusy(false); }
+  }
+
+  async function detect() {
+    setDetecting(true);
+    try {
+      const d = await api<{ result?: { command?: string } }>(`/api/servers/${encodeURIComponent(id)}/detect`, { method: "POST" });
+      if (d.result?.command) { setCommand(d.result.command); toast.push(`Detected: ${d.result.command}`, "success"); }
+      else toast.push("No startup command detected in /data", "info");
+    } catch (e) {
+      toast.pushError(e instanceof ApiError ? e.message : "Detection failed");
+    } finally { setDetecting(false); }
+  }
+
+  if (!info) return <div className="card p-6 text-[13px] text-text-3">Loading startup settings…</div>;
+  const editable = info.canEdit;
+
+  return (
+    <div className="flex flex-col gap-[16px] max-w-[900px]">
+      <section className="card p-[18px] flex flex-col gap-[12px]">
+        <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">
+          <IconZap size={15} className="flex-none text-brand" /> Startup command
+        </h3>
+        <p className="text-[12px] text-text-3">
+          The command the container runs. Preset: <span className="text-text-2">{info.eggName ?? "Custom"}</span>
+          {info.eggStartup && <> · default <code className="mono text-[11px] text-text-2">{info.eggStartup}</code></>}
+        </p>
+        <div className="flex flex-col sm:flex-row gap-[8px]">
+          <input
+            className="h-[40px] flex-1 min-w-0 rounded-lg border border-border bg-[#13161c] px-[13px] font-mono text-[12.5px] text-white outline-none transition-all duration-150 focus:border-brand/60"
+            value={command}
+            onChange={(e) => setCommand(e.target.value)}
+            disabled={!editable}
+            placeholder="java -Xms128M -Xmx1024M -jar server.jar nogui"
+            spellCheck={false}
+          />
+          <button className="btn btn-ghost" type="button" onClick={() => void detect()} disabled={!editable || detecting}>
+            {detecting ? <span className="btn-spinner" /> : null}{detecting ? "Detecting…" : "Detect"}
+          </button>
+        </div>
+      </section>
+
+      <section className="card p-[18px] flex flex-col gap-[12px]">
+        <div className="flex items-center justify-between gap-[10px]">
+          <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">
+            <IconSettings size={15} className="flex-none text-brand" /> Environment variables
+          </h3>
+          {editable && (
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setRows((r) => [...r, { k: "", v: "" }])}>
+              <IconPlus size={13} /> Add
+            </button>
+          )}
+        </div>
+        <p className="text-[12px] text-text-3">Minecraft presets read these on boot, e.g. <span className="mono text-text-2">TYPE=PAPER</span>, <span className="mono text-text-2">VERSION=LATEST</span>, <span className="mono text-text-2">EULA=TRUE</span>.</p>
+        <div className="flex flex-col gap-[7px]">
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-center gap-[6px]">
+              <input
+                className="h-[34px] w-[38%] min-w-[120px] rounded-md border border-border bg-[#13161c] px-[9px] font-mono text-[12px] text-white outline-none focus:border-brand/60"
+                value={r.k}
+                placeholder="KEY"
+                onChange={(e) => setRows((cur) => cur.map((x, j) => (j === i ? { ...x, k: e.target.value } : x)))}
+                disabled={!editable}
+                spellCheck={false}
+              />
+              <input
+                className="h-[34px] flex-1 min-w-0 rounded-md border border-border bg-[#13161c] px-[9px] font-mono text-[12px] text-white outline-none focus:border-brand/60"
+                value={r.v}
+                placeholder="value"
+                onChange={(e) => setRows((cur) => cur.map((x, j) => (j === i ? { ...x, v: e.target.value } : x)))}
+                disabled={!editable}
+                spellCheck={false}
+              />
+              {editable && (
+                <button className="grid h-[34px] w-[34px] flex-none place-items-center rounded-md border border-border text-text-3 hover:border-red/40 hover:text-red-400" type="button" onClick={() => setRows((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${r.k || "variable"}`}>
+                  <IconTrash size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+          {rows.length === 0 && <p className="text-[12px] text-text-3">No environment variables.</p>}
+        </div>
+        {editable && (
+          <div className="flex items-center gap-[10px] border-t border-border pt-[12px]">
+            <button className="btn btn-primary" type="button" onClick={() => void save()} disabled={busy}>
+              {busy ? <span className="btn-spinner" /> : null}{busy ? "Saving…" : "Save changes"}
+            </button>
+            <span className="text-[11.5px] text-text-3">Restart the server to apply.</span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ network tab */
+
+function NetworkTab({ server }: { server: ServerSummary & { ports?: Array<{ port: number; protocol: string }> } }) {
+  const ports = server.ports ?? [];
+  const primary = server.port ?? ports.find((p) => p.protocol === "tcp")?.port ?? null;
+  const address = gameAddress(server.node?.host, primary);
+  return (
+    <div className="flex flex-col gap-[16px] max-w-[900px]">
+      <section className="card p-[18px] flex flex-col gap-[12px]">
+        <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">
+          <IconGlobe size={15} className="flex-none text-brand" /> Connection
+        </h3>
+        {address ? <CopyAddress address={address} label="server address" /> : <p className="text-[12.5px] text-text-3">No allocation assigned yet.</p>}
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-[10px] text-[12.5px]">
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">Node</dt><dd className="text-white">{server.node?.name ?? server.nodeId}</dd></div>
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">Host</dt><dd className="mono text-white">{server.node?.host ?? "—"}</dd></div>
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">Primary port</dt><dd className="mono text-white">{primary ?? "—"}</dd></div>
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">SFTP</dt><dd className="mono text-white">{server.node?.host ?? "—"}:2022</dd></div>
+        </dl>
+      </section>
+      <section className="card p-[18px] flex flex-col gap-[10px]">
+        <h3 className="text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">Allocated ports</h3>
+        {ports.length === 0 && <p className="text-[12.5px] text-text-3">No ports allocated.</p>}
+        <div className="flex flex-wrap gap-[6px]">
+          {ports.map((p) => (
+            <span key={`${p.port}-${p.protocol}`} className="rounded-[3px] border border-border bg-white/4 px-[8px] py-[4px] font-mono text-[11.5px] text-text-2">{p.port}/{p.protocol}</span>
+          ))}
+        </div>
+        <p className="text-[11.5px] text-text-3">Ports are assigned by an admin from Allocations.</p>
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ activity tab */
+
+interface ActivityRow { id: number; user_email: string; action: string; detail: string; ip: string; created_at: number; }
+
+function ActivityTab({ id }: { id: string }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<ActivityRow[] | null>(null);
+  useEffect(() => {
+    let dead = false;
+    api<{ activity: ActivityRow[] }>(`/api/servers/${encodeURIComponent(id)}/activity`)
+      .then((d) => { if (!dead) setRows(d.activity); })
+      .catch((e) => { if (!dead) { setRows([]); toast.pushError(e instanceof ApiError ? e.message : "Failed to load activity"); } });
+    return () => { dead = true; };
+  }, [id, toast]);
+  if (!rows) return <div className="card p-6 text-[13px] text-text-3">Loading activity…</div>;
+  return (
+    <section className="card p-[18px] flex flex-col gap-[10px] max-w-[1000px]">
+      <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2"><IconActivity size={15} className="flex-none text-brand" /> Recent activity</h3>
+      {rows.length === 0 && <p className="text-[12.5px] text-text-3">Nothing recorded for this server yet.</p>}
+      {rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead><tr><th>When</th><th>Action</th><th>User</th><th>IP</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap text-text-2">{new Date(r.created_at).toLocaleString()}</td>
+                  <td className="font-semibold text-white">{r.action}</td>
+                  <td className="text-text-2">{r.user_email || "system"}</td>
+                  <td className="mono text-text-3">{r.ip || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------ settings tab */
+
+function SettingsTab({ id, server, onChanged }: { id: string; server: ServerSummary; onChanged: () => void }) {
+  const toast = useToast();
+  const [name, setName] = useState(server.name);
+  const [busy, setBusy] = useState(false);
+  const [reinstalling, setReinstalling] = useState(false);
+
+  async function rename() {
+    if (!name.trim() || name.trim() === server.name) return;
+    setBusy(true);
+    try {
+      await api(`/api/servers/${encodeURIComponent(id)}`, { method: "PATCH", body: { name: name.trim() } });
+      toast.push("Server renamed", "success");
+      onChanged();
+    } catch (e) {
+      toast.pushError(e instanceof ApiError ? e.message : "Rename failed");
+    } finally { setBusy(false); }
+  }
+
+  async function reinstall() {
+    if (!window.confirm(`Reinstall ${server.name}? The install script runs again in /data and can overwrite files.`)) return;
+    setReinstalling(true);
+    try {
+      await api(`/api/servers/${encodeURIComponent(id)}/reinstall`, { method: "POST" });
+      toast.push("Reinstall finished", "success");
+    } catch (e) {
+      toast.pushError(e instanceof ApiError ? e.message : "Reinstall failed");
+    } finally { setReinstalling(false); }
+  }
+
+  return (
+    <div className="flex flex-col gap-[16px] max-w-[900px]">
+      <section className="card p-[18px] flex flex-col gap-[12px]">
+        <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2"><IconSettings size={15} className="flex-none text-brand" /> General</h3>
+        <label className="flex flex-col gap-[6px]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Server name</span>
+          <div className="flex gap-[8px]">
+            <input className="h-[40px] flex-1 min-w-0 rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none focus:border-brand/60" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />
+            <button className="btn btn-primary" onClick={() => void rename()} disabled={busy || !name.trim() || name.trim() === server.name}>{busy ? "Saving…" : "Save"}</button>
+          </div>
+        </label>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-[10px] text-[12.5px] border-t border-border pt-[12px]">
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">Server ID</dt><dd className="mono text-white">{server.id}</dd></div>
+          <div><dt className="text-[10px] font-bold uppercase tracking-widest text-text-3">Image</dt><dd className="mono text-white">{server.image}</dd></div>
+        </dl>
+      </section>
+
+      <section className="card p-[18px] flex flex-col gap-[10px]">
+        <h3 className="text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">Reinstall</h3>
+        <p className="text-[12.5px] text-text-3">Runs the preset's install script again in a one-shot container with <span className="mono">/data</span> mounted. Use it to repair missing files.</p>
+        <div>
+          <button className="btn btn-amber" onClick={() => void reinstall()} disabled={reinstalling}>
+            {reinstalling ? <span className="btn-spinner" /> : null}{reinstalling ? "Reinstalling…" : "Reinstall server"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function ServerDetail() {
   const { id = "" } = useParams();
   const isAdmin = useIsAdmin();
@@ -243,7 +517,8 @@ export function ServerDetail() {
         try {
           const frame = JSON.parse(ev.data as string) as { t?: string; d?: string };
           if (frame.t === "out" && typeof frame.d === "string") {
-            const text = frame.d;
+            // Strip ANSI colour codes so the console shows plain text.
+            const text = frame.d.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
             setLines((prev: ConsoleLine[]) => {
               const next: ConsoleLine[] = [...prev, { kind: "out", text }];
               return next.length > 2000 ? next.slice(-2000) : next;
@@ -328,6 +603,10 @@ export function ServerDetail() {
     canBackups && { key: "Backups" as ServerTab, label: "Backups", icon: <IconClock size={16} className="flex-none opacity-80" /> },
     canDatabases && { key: "Databases" as ServerTab, label: "Databases", icon: <IconServer size={16} className="flex-none opacity-80" /> },
     canManage && { key: "Access" as ServerTab, label: "Access", icon: <IconUsers size={16} className="flex-none opacity-80" /> },
+    canManage && { key: "Startup" as ServerTab, label: "Startup", icon: <IconZap size={16} className="flex-none opacity-80" /> },
+    canConsole && { key: "Network" as ServerTab, label: "Network", icon: <IconGlobe size={16} className="flex-none opacity-80" /> },
+    canManage && { key: "Activity" as ServerTab, label: "Activity", icon: <IconActivity size={16} className="flex-none opacity-80" /> },
+    canManage && { key: "Settings" as ServerTab, label: "Settings", icon: <IconSettings size={16} className="flex-none opacity-80" /> },
   ].filter(Boolean) as Array<{ key: ServerTab; label: string; icon: React.ReactNode }>;
 
   return (
@@ -382,9 +661,12 @@ export function ServerDetail() {
           <section className="card console-card p-[16px]">
             <div className="console-head flex items-center justify-between gap-[10px] mb-[12px] pb-[11px] border-b border-border">
               <span className="console-title flex items-center gap-[8px] font-display text-[13px] font-bold tracking-[0.04em] uppercase">Console</span>
-              <span className={`conn-dot flex items-center gap-[7px] text-[11.5px] font-bold ${connected ? "text-green-400" : "text-text-3"}`}>
-                {connected ? "connected" : "connecting…"}
-                {connected && <span className="w-[7px] h-[7px] rounded-full bg-green-400 shadow-[0_0_9px_rgba(52,211,153,0.5)] animate-pulse" />}
+              <span className="ml-auto flex items-center gap-[10px]">
+                <button type="button" className="text-[11px] font-semibold text-text-3 transition-colors hover:text-brand" onClick={() => setLines([])}>Clear</button>
+                <span className={`conn-dot flex items-center gap-[7px] text-[11.5px] font-bold ${connected ? "text-green-400" : "text-text-3"}`}>
+                  {connected ? "connected" : "connecting…"}
+                  {connected && <span className="w-[7px] h-[7px] rounded-full bg-green-400 animate-pulse" />}
+                </span>
               </span>
             </div>
             <div className="console h-[340px] overflow-y-auto p-[14px] rounded-lg bg-[#04060c] border border-border font-mono text-[12px] leading-[1.7] text-slate-300" ref={scrollRef}>
@@ -421,6 +703,10 @@ export function ServerDetail() {
       {tab === "Backups" && canBackups && <BackupsTab serverId={id} />}
       {tab === "Databases" && canDatabases && <DatabasesTab serverId={id} />}
       {tab === "Access" && canManage && <AccessTab serverId={id} />}
+      {tab === "Startup" && canManage && <StartupTab id={id} />}
+      {tab === "Network" && canConsole && <NetworkTab server={server} />}
+      {tab === "Activity" && canManage && <ActivityTab id={id} />}
+      {tab === "Settings" && canManage && <SettingsTab id={id} server={server} onChanged={() => void refresh()} />}
     </div>
   );
 }

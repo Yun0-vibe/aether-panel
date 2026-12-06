@@ -1510,6 +1510,144 @@ app.post("/api/servers/:id/detect", async (req, reply) => {
   }
 });
 
+/* ------------------------------------------------------------ server startup & settings */
+
+/** Owners and admins manage startup/settings; subusers are read-only elsewhere. */
+function canManageServer(user: { role: string }, access: { level: string }): boolean {
+  return user.role === "admin" || access.level === "owner";
+}
+
+function parseEnvObject(raw: unknown): Record<string, string> | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return null;
+    if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") return null;
+    out[k] = String(v);
+  }
+  const json = JSON.stringify(out);
+  if (json.length > 32 * 1024 || !/^[\x00-\x7F]*$/.test(json)) return null;
+  return out;
+}
+
+app.get("/api/servers/:id/startup", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!access.allowed) return reply.status(403).send({ error: "not your server" });
+  const egg = s.egg_id
+    ? (db.prepare("SELECT id, name, startup, startup_detect FROM eggs WHERE id = ?").get(s.egg_id) as
+        | { id: string; name: string; startup: string | null; startup_detect: string | null }
+        | undefined)
+    : undefined;
+  let env: Record<string, string> = {};
+  try { env = JSON.parse(s.env || "{}"); } catch { /* unreadable env */ }
+  return {
+    startup: {
+      command: s.command ?? "",
+      env,
+      image: s.image,
+      eggId: s.egg_id ?? null,
+      eggName: egg?.name ?? null,
+      eggStartup: egg?.startup ?? null,
+      startupDetect: egg?.startup_detect ?? null,
+      ports: JSON.parse(s.ports || "[]"),
+      canEdit: canManageServer(user, access),
+    },
+  };
+});
+
+app.patch("/api/servers/:id/startup", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!access.allowed) return reply.status(403).send({ error: "not your server" });
+  if (!canManageServer(user, access)) return reply.status(403).send({ error: "owner or admin only" });
+  const body = (req.body ?? {}) as { command?: unknown; env?: unknown };
+  let command = s.command ?? "";
+  if (body.command !== undefined) {
+    if (typeof body.command !== "string" || body.command.length > 1000) {
+      return reply.status(400).send({ error: "invalid startup command" });
+    }
+    command = body.command.trim();
+  }
+  let env = s.env;
+  if (body.env !== undefined) {
+    const parsed = parseEnvObject(body.env);
+    if (!parsed) return reply.status(400).send({ error: "invalid environment variables" });
+    env = JSON.stringify(parsed);
+  }
+  db.prepare("UPDATE servers SET command = ?, env = ? WHERE id = ?").run(command, env, s.id);
+  const updated = db.prepare("SELECT * FROM servers WHERE id = ?").get(s.id) as Server;
+  const node = nodeMap().get(s.node_id);
+  if (node) {
+    try {
+      await daemonFetch(node, "/v1/servers", { method: "POST", body: JSON.stringify(specFromServer(updated)) });
+    } catch { /* best effort; the next power action re-pushes */ }
+  }
+  logActivity(user, "server.startup", s.name, { command }, req.ip);
+  return { ok: true, startup: { command, env: JSON.parse(env || "{}") } };
+});
+
+app.patch("/api/servers/:id", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!access.allowed) return reply.status(403).send({ error: "not your server" });
+  if (!canManageServer(user, access)) return reply.status(403).send({ error: "owner or admin only" });
+  const body = (req.body ?? {}) as { name?: unknown };
+  if (body.name !== undefined) {
+    const name = String(body.name).trim();
+    if (!name || name.length > 64) return reply.status(400).send({ error: "invalid name" });
+    db.prepare("UPDATE servers SET name = ? WHERE id = ?").run(name, s.id);
+    logActivity(user, "server.rename", s.name, { name }, req.ip);
+  }
+  const updated = db.prepare("SELECT * FROM servers WHERE id = ?").get(s.id) as Server;
+  const node = nodeMap().get(s.node_id);
+  const st = node ? await statuses(new Map([[node.id, node]]), [updated]) : new Map<string, string>();
+  return { server: serverView(updated, node ?? null, st.get(s.id) ?? "unknown") };
+});
+
+app.post("/api/servers/:id/reinstall", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!access.allowed) return reply.status(403).send({ error: "not your server" });
+  if (!canManageServer(user, access)) return reply.status(403).send({ error: "owner or admin only" });
+  const node = nodeMap().get(s.node_id);
+  if (!node) return reply.status(502).send({ error: "server's node is missing" });
+  try {
+    const res = await daemonFetchLong(node, `/v1/servers/${s.id}/reinstall`, { method: "POST", body: "{}" }, 30 * 60_000);
+    const text = await res.text();
+    if (!res.ok) return reply.status(res.status).send({ error: text.slice(0, 500) });
+    logActivity(user, "server.reinstall", s.name, {}, req.ip);
+    return { ok: true, result: JSON.parse(text) };
+  } catch (err: any) {
+    return reply.status(502).send({ error: `node unreachable: ${err.message}` });
+  }
+});
+
+app.get("/api/servers/:id/activity", async (req, reply) => {
+  if (!requireAuth(req as Authed, reply)) return;
+  const user = (req as Authed).user;
+  const s = db.prepare("SELECT * FROM servers WHERE id = ?").get((req.params as any).id) as Server | undefined;
+  if (!s) return reply.status(404).send({ error: "not found" });
+  const access = accessFor(user, s);
+  if (!access.allowed) return reply.status(403).send({ error: "not your server" });
+  const rows = db
+    .prepare("SELECT id, user_email, action, detail, ip, created_at FROM activity WHERE target = ? AND action LIKE 'server.%' ORDER BY created_at DESC LIMIT 50")
+    .all(s.name) as Array<{ id: number; user_email: string; action: string; detail: string; ip: string; created_at: number }>;
+  return { activity: rows };
+});
+
 /* ------------------------------------------------------------ server databases */
 
 interface DatabaseRow {

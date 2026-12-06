@@ -9,12 +9,17 @@ cd "$(dirname "$0")/.."
 export AETHER_TOKEN="${AETHER_TOKEN:-dev-codespace-token}"
 export AETHER_PANEL_PORT="${AETHER_PANEL_PORT:-3000}"
 
-echo "==> starting daemon on :8080"
-(cd daemon && ./bin/daemon &) || echo "daemon build missing? run: cd daemon && go build -o bin/daemon ."
+echo "==> starting daemon on :8080 (log: .devcontainer/daemon.log)"
+mkdir -p .devcontainer
+if [ -x daemon/bin/daemon ]; then
+  (cd daemon && nohup ./bin/daemon > ../.devcontainer/daemon.log 2>&1 &)
+else
+  echo "!! daemon binary missing: cd daemon && go build -o bin/daemon ."
+fi
 
-echo "==> starting panel on :3000"
-(cd panel && npm run dev &) > panel/.dev.log 2>&1
+echo "==> starting panel on :3000 (log: panel/.dev.log)"
+(cd panel && nohup npm run dev > .dev.log 2>&1 &)
 
+sleep 2
 echo "==> dev tip: http://localhost:5173 during UI development."
 echo "==> in Codespaces, port 3000 is auto-forwarded and opened in your browser."
-wait
