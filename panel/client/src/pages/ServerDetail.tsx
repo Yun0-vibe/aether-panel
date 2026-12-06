@@ -217,6 +217,8 @@ function StartupTab({ id }: { id: string }) {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [command, setCommand] = useState("");
   const [rows, setRows] = useState<Array<{ k: string; v: string }>>([]);
+  const [motd, setMotd] = useState("");
+  const [iconBusy, setIconBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [detecting, setDetecting] = useState(false);
 
@@ -226,6 +228,7 @@ function StartupTab({ id }: { id: string }) {
       const d = await api<{ startup: StartupInfo }>(`/api/servers/${encodeURIComponent(id)}/startup`);
       setInfo(d.startup);
       setCommand(d.startup.command);
+      setMotd(d.startup.env.MOTD ?? "");
       setRows(Object.entries(d.startup.env).map(([k, v]) => ({ k, v })));
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : "Failed to load startup settings";
@@ -240,6 +243,7 @@ function StartupTab({ id }: { id: string }) {
     try {
       const env: Record<string, string> = {};
       for (const r of rows) if (r.k.trim()) env[r.k.trim()] = r.v;
+      if (info && (info.eggId === "minecraft-java" || info.image.includes("minecraft-server"))) env.MOTD = motd;
       await api(`/api/servers/${encodeURIComponent(id)}/startup`, { method: "PATCH", body: { command, env } });
       toast.push("Startup settings saved — restart the server to apply them", "success");
       void load();
@@ -259,6 +263,39 @@ function StartupTab({ id }: { id: string }) {
     } finally { setDetecting(false); }
   }
 
+  async function uploadIcon(file: File | null) {
+    if (!file) return;
+    setIconBusy(true);
+    try {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("That file is not an image"));
+        img.src = url;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas is unavailable");
+      ctx.drawImage(img, 0, 0, 64, 64);
+      URL.revokeObjectURL(url);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Could not convert the image");
+      const res = await fetch(
+        `/api/servers/${encodeURIComponent(id)}/files/upload?path=${encodeURIComponent("/server-icon.png")}`,
+        { method: "POST", credentials: "include", body: blob },
+      );
+      if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `upload failed (${res.status})`);
+      toast.push("Server icon updated — restart the server to show it", "success");
+    } catch (e) {
+      toast.pushError(e instanceof Error ? e.message : "Icon upload failed");
+    } finally {
+      setIconBusy(false);
+    }
+  }
+
   if (loadErr && !info) {
     return (
       <div className="card p-6 flex flex-col items-start gap-[10px] text-[13px] text-text-3">
@@ -270,6 +307,7 @@ function StartupTab({ id }: { id: string }) {
   }
   if (!info) return <div className="card p-6 text-[13px] text-text-3">Loading startup settings…</div>;
   const editable = info.canEdit;
+  const isMc = info.eggId === "minecraft-java" || info.image.includes("minecraft-server");
 
   return (
     <div className="flex flex-col gap-[16px] max-w-[900px]">
@@ -295,6 +333,37 @@ function StartupTab({ id }: { id: string }) {
           </button>
         </div>
       </section>
+
+      {isMc && (
+        <section className="card p-[18px] flex flex-col gap-[12px]">
+          <h3 className="flex items-center gap-[8px] text-[13px] font-bold uppercase tracking-[0.04em] text-text-2">
+            <IconServer size={15} className="flex-none text-brand" /> Minecraft appearance
+          </h3>
+          <label className="flex flex-col gap-[6px]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">MOTD (message of the day)</span>
+            <input
+              className="h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60"
+              value={motd}
+              onChange={(e) => setMotd(e.target.value)}
+              disabled={!editable}
+              maxLength={120}
+              placeholder="A Minecraft Server"
+            />
+          </label>
+          <label className="flex flex-col gap-[6px]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Server icon</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              className="text-[12.5px] text-text-2 file:mr-[10px] file:rounded-md file:border file:border-border file:bg-white/5 file:px-[10px] file:py-[6px] file:text-[12px] file:font-semibold file:text-text-2"
+              onChange={(e) => { void uploadIcon(e.target.files?.[0] ?? null); e.target.value = ""; }}
+              disabled={!editable || iconBusy}
+            />
+            {iconBusy && <span className="text-[11.5px] text-text-3">Resizing to 64×64 and uploading…</span>}
+          </label>
+          <span className="text-[11px] text-text-3">MOTD applies after Save + restart. The icon is resized to 64×64 PNG and written to /server-icon.png.</span>
+        </section>
+      )}
 
       <section className="card p-[18px] flex flex-col gap-[12px]">
         <div className="flex items-center justify-between gap-[10px]">
