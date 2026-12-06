@@ -59,7 +59,7 @@ export function ServersPage() {
     <div className="container">
       <header className="page-head row-head flex items-end justify-between gap-[20px] flex-wrap mb-[22px]">
         <div>
-          <h1 className="page-title text-[clamp(26px,3vw,34px)] font-black brand-grad grad-text">Servers</h1>
+          <h1 className="page-title text-[clamp(26px,3vw,34px)] font-bold text-white">Servers</h1>
           <p className="mt-[6px] text-[13.5px] text-text-2">
             {isAdmin && scope === "all" ? "Admin override — every server on the panel" : servers && servers.length === 1 ? "The game server assigned to your account" : "Game servers assigned to your account"}
           </p>
@@ -96,7 +96,7 @@ export function ServersPage() {
         <div className="card empty-card flex flex-col items-center text-center gap-[10px] p-[52px] p-[24px]">
           <span className="empty-art relative w-[84px] h-[84px] grid place-items-center rounded-[24px] bg-brand/7 border border-brand/22 mb-[6px]">
             <IconServer size={32} className="text-brand" />
-            <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-cyan-400/35 drop-shadow-[0_0_6px_rgba(34,211,238,0.35)] animate-[spin_18s_linear_infinite]" />
+            <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-brand/30 animate-[spin_18s_linear_infinite]" />
           </span>
           <h3 className="text-[19px] font-bold">{servers.length === 0 ? "No servers yet" : "Nothing matches"}</h3>
           <p className="max-w-[460px] text-text-2 text-[13.5px]">{servers.length === 0 ? "No game servers have been assigned to your account yet." : "Try a different search term or switch the status filter."}</p>
@@ -112,7 +112,7 @@ export function ServersPage() {
 
 function FilterChip({ icon, active, onClick, children }: { icon?: React.ReactNode; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button className={`flex items-center gap-[6px] h-[28px] px-[11px] rounded-[8px] text-[12px] font-semibold transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${active ? "text-[#04121c] brand-grad shadow-[0_4px_14px_-6px_rgba(34,211,238,0.35)]" : "text-text-3 hover:text-white"}`} onClick={onClick}>
+    <button className={`flex items-center gap-[6px] h-[28px] px-[11px] rounded-[8px] text-[12px] font-semibold transition-colors duration-150 ${active ? "text-white bg-brand" : "text-text-3 hover:text-white"}`} onClick={onClick}>
       {icon}
       {children}
     </button>

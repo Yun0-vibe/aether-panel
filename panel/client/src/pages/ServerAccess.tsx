@@ -114,7 +114,7 @@ export function AccessTab({ serverId }: { serverId: string }) {
         <label className="flex flex-col gap-[7px]">
           <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">User email</span>
           <input
-            className="h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-colors focus:border-brand/60"
+            className="h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-colors focus:border-brand/60"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="they must already have an account"
@@ -127,7 +127,7 @@ export function AccessTab({ serverId }: { serverId: string }) {
             <label key={p} className="flex cursor-pointer items-center gap-[9px] rounded-lg border border-border bg-white/3 px-[11px] py-[8px] text-[12.5px] transition-colors hover:border-brand/40">
               <input
                 type="checkbox"
-                className="accent-[#22d3ee]"
+                className="accent-[#4f9bed]"
                 checked={perms.includes(p)}
                 onChange={() => setPerms((cur) => toggle(cur, p))}
               />
@@ -196,7 +196,7 @@ export function AccessTab({ serverId }: { serverId: string }) {
                   <div className="grid grid-cols-2 gap-[7px] sm:grid-cols-3">
                     {ALL_PERMS.map((p) => (
                       <label key={p} className="flex cursor-pointer items-center gap-[7px] rounded-lg border border-border bg-white/3 px-[9px] py-[7px] text-[11.5px] font-semibold text-text-2">
-                        <input type="checkbox" className="accent-[#22d3ee]" checked={editPerms.includes(p)} onChange={() => setEditPerms((cur) => toggle(cur, p))} />
+                        <input type="checkbox" className="accent-[#4f9bed]" checked={editPerms.includes(p)} onChange={() => setEditPerms((cur) => toggle(cur, p))} />
                         {PERM_LABELS[p].label}
                       </label>
                     ))}

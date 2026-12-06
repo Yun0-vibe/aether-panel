@@ -87,14 +87,13 @@ export function AetherMark({ size = 34, className }: { size?: number; className?
     >
       <defs>
         <linearGradient id="aetherGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#67e8f9" />
-          <stop offset="0.5" stopColor="#22d3ee" />
-          <stop offset="0.78" stopColor="#3b82f6" />
-          <stop offset="1" stopColor="#a855f7" />
+          <stop stopColor="#8ec2f7" />
+          <stop offset="0.5" stopColor="#4f9bed" />
+          <stop offset="1" stopColor="#2563eb" />
         </linearGradient>
         <linearGradient id="aetherFade" x1="24" y1="6" x2="24" y2="44" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#67e8f9" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#3b82f6" stopOpacity="0.05" />
+          <stop stopColor="#4f9bed" stopOpacity="0.3" />
+          <stop offset="1" stopColor="#2563eb" stopOpacity="0.05" />
         </linearGradient>
       </defs>
       <path d="M24 3.2 43.2 14v20L24 44.8 4.8 34V14L24 3.2Z" fill="url(#aetherFade)" />
@@ -108,7 +107,7 @@ export function AetherMark({ size = 34, className }: { size?: number; className?
         d="M24 11.5 35.6 32h-5.1l-2.4-4.5h-8.2L17.5 32h-5.1L24 11.5Zm0 8-2.6 4.8h5.2L24 19.5Z"
         fill="url(#aetherGrad)"
       />
-      <circle cx="24" cy="24" r="20.5" stroke="#22d3ee" strokeOpacity="0.18" strokeWidth="0.8" />
+      <circle cx="24" cy="24" r="20.5" stroke="#4f9bed" strokeOpacity="0.18" strokeWidth="0.8" />
     </svg>
   );
 }

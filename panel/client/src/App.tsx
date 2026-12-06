@@ -214,7 +214,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <Sidebar open={navOpen} onNavigate={() => setNavOpen(false)} />
       <button
-        className={`fixed inset-0 z-30 border-none bg-[#03060e]/60 backdrop-blur-[3px] lg:hidden ${
+        className={`fixed inset-0 z-30 border-none bg-black/60 lg:hidden ${
           navOpen ? "block animate-[fade-in_200ms_var(--ease)]" : "hidden"
         }`}
         onClick={() => setNavOpen(false)}

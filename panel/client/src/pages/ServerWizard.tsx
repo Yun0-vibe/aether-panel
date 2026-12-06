@@ -29,7 +29,7 @@ interface AllocOpt { id: string; port: number; protocol: string; ip: string; ali
 const STEPS = ["Game", "Configure", "Review"] as const;
 
 const FIELD =
-  "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(34,211,238,0.05)]";
+  "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(79,155,237,0.06)]";
 
 export function ServerWizard() {
   const navigate = useNavigate();
@@ -134,7 +134,7 @@ export function ServerWizard() {
         </button>
       </div>
       <div>
-        <h1 className="page-title bg-gradient-to-r from-[#c084fc] via-[#a855f7] to-[#818cf8] bg-clip-text text-[clamp(26px,3vw,34px)] font-black tracking-tight text-transparent">
+        <h1 className="page-title text-[clamp(26px,3vw,34px)] font-bold tracking-tight text-white">
           Create server
         </h1>
         <p className="mt-[6px] text-[13.5px] text-text-2">Pick a preset, assign an owner and node, review, provision.</p>
@@ -143,7 +143,7 @@ export function ServerWizard() {
       <ol className="flex items-center gap-[6px] flex-wrap">
         {STEPS.map((s, i) => (
           <React.Fragment key={s}>
-            <li className={`flex items-center gap-[8px] rounded-full border px-[14px] py-[7px] text-[12px] font-bold transition-colors ${i === step ? "border-fuchsia-400/50 bg-[rgba(168,85,247,0.12)] text-fuchsia-200" : i < step ? "border-green/30 bg-[rgba(52,211,153,0.08)] text-green-400" : "border-border bg-white/3 text-text-3"}`}>
+            <li className={`flex items-center gap-[8px] rounded-full border px-[14px] py-[7px] text-[12px] font-bold transition-colors ${i === step ? "border-brand/50 bg-[rgba(79,155,237,0.12)] text-brand" : i < step ? "border-green/30 bg-[rgba(52,211,153,0.08)] text-green-400" : "border-border bg-white/3 text-text-3"}`}>
               {i < step ? <IconCheck size={13} className="flex-none" /> : <span className="font-mono text-[11px]">{i + 1}</span>}
               {s}
             </li>
@@ -159,7 +159,7 @@ export function ServerWizard() {
           {grouped.map((group) => (
             <div key={group.name} className="flex flex-col gap-[10px]">
               <div className="flex items-center gap-[8px] border-b border-border pb-[7px]">
-                <IconLayers size={14} className="flex-none text-fuchsia-300" />
+                <IconLayers size={14} className="flex-none text-brand" />
                 <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-text-2">{group.name}</span>
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[14px]">
@@ -172,13 +172,13 @@ export function ServerWizard() {
           {eggs !== null && (
             <div className="flex flex-col gap-[10px]">
               <div className="flex items-center gap-[8px] border-b border-border pb-[7px]">
-                <IconLayers size={14} className="flex-none text-fuchsia-300" />
+                <IconLayers size={14} className="flex-none text-brand" />
                 <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-text-2">Advanced</span>
               </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-[14px]">
                 <button
                   onClick={pickCustom}
-                  className={`relative flex flex-col items-start gap-[8px] rounded-[18px] border border-dashed p-[18px] text-left transition-all duration-200 hover:-translate-y-[3px] ${eggId === "custom" ? "border-fuchsia-400/60 bg-[rgba(168,85,247,0.10)] shadow-[0_22px_44px_-24px_rgba(168,85,247,0.55)]" : "border-border bg-surface hover:border-fuchsia-400/40"}`}
+                  className={`relative flex flex-col items-start gap-[8px] rounded-[18px] border border-dashed p-[18px] text-left transition-all duration-200 hover:-translate-y-[3px] ${eggId === "custom" ? "border-brand/60 bg-[rgba(79,155,237,0.10)] shadow-[0_22px_44px_-24px_rgba(79,155,237,0.55)]" : "border-border bg-surface hover:border-brand/40"}`}
                 >
                   {eggId === "custom" && (
                     <span className="absolute top-[14px] right-[14px] grid h-[22px] w-[22px] place-items-center rounded-full brand-grad text-white">
@@ -249,7 +249,7 @@ export function ServerWizard() {
             <label className="flex flex-col gap-[7px] lg:col-span-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">Environment variables</span>
               <textarea
-                className="w-full min-h-[120px] resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] font-mono text-[12.5px] leading-[1.7] text-white outline-none transition-all duration-150 focus:border-brand/60"
+                className="w-full min-h-[120px] resize-y rounded-lg border border-border bg-[#13161c] px-[13px] py-[10px] font-mono text-[12.5px] leading-[1.7] text-white outline-none transition-all duration-150 focus:border-brand/60"
                 value={envText}
                 onChange={(e) => setEnvText(e.target.value)}
                 placeholder={"EULA=TRUE\nMOTD=my server"}
@@ -271,7 +271,7 @@ export function ServerWizard() {
       {step === 2 && (
         <section className="grid grid-cols-1 items-start gap-[16px] lg:grid-cols-[380px_1fr]">
           <div className="card p-[22px] flex flex-col gap-[14px]">
-            <h3 className="flex items-center gap-[9px] text-[15px] font-bold"><IconServer size={17} className="text-fuchsia-300" /> {name || "unnamed server"}</h3>
+            <h3 className="flex items-center gap-[9px] text-[15px] font-bold"><IconServer size={17} className="text-brand" /> {name || "unnamed server"}</h3>
             <dl className="flex flex-col gap-[11px] text-[13px]">
               <Row icon={<IconAlert size={14} className="flex-none text-text-3" />} label="Preset" value={egg?.name ?? "Custom image"} />
               <Row icon={<IconServer size={14} className="flex-none text-text-3" />} label="Image" value={(egg?.image ?? customImage) || "—"} mono />
@@ -285,7 +285,7 @@ export function ServerWizard() {
             </dl>
           </div>
           <div className="card p-[22px] flex flex-col gap-[14px]">
-            <h3 className="flex items-center gap-[9px] text-[15px] font-bold"><IconRocket size={17} className="text-fuchsia-300" /> What happens next</h3>
+            <h3 className="flex items-center gap-[9px] text-[15px] font-bold"><IconRocket size={17} className="text-brand" /> What happens next</h3>
             <ol className="flex flex-col gap-[10px] text-[13px] leading-[1.65] text-text-2">
               <li className="flex gap-[9px]"><Step n="1">A Docker container <span className="mono text-white">aether-{name || "…"}</span> is created on <span className="text-white">{nodes.find((n) => n.id === nodeId)?.name ?? "the node"}</span>.</Step></li>
               <li className="flex gap-[9px]"><Step n="2">The preset's image is pulled automatically (first pull can take a few minutes).</Step></li>
@@ -324,7 +324,7 @@ function EggCard({ egg: e, selected, onPick }: { egg: Egg; selected: boolean; on
   return (
     <button
       onClick={() => onPick(e)}
-      className={`relative flex flex-col items-start gap-[8px] rounded-[18px] border p-[18px] text-left transition-all duration-200 hover:-translate-y-[3px] ${selected ? "border-fuchsia-400/60 bg-[rgba(168,85,247,0.10)] shadow-[0_22px_44px_-24px_rgba(168,85,247,0.55)]" : "border-border bg-surface hover:border-fuchsia-400/40"}`}
+      className={`relative flex flex-col items-start gap-[8px] rounded-[18px] border p-[18px] text-left transition-all duration-200 hover:-translate-y-[3px] ${selected ? "border-brand/60 bg-[rgba(79,155,237,0.10)] shadow-[0_22px_44px_-24px_rgba(79,155,237,0.55)]" : "border-border bg-surface hover:border-brand/40"}`}
     >
       {selected && (
         <span className="absolute top-[14px] right-[14px] grid h-[22px] w-[22px] place-items-center rounded-full brand-grad text-white">
@@ -357,7 +357,7 @@ function Row({ icon, label, value, mono }: { icon: React.ReactNode; label: strin
 function Step({ n, children }: { n: string; children: React.ReactNode }) {
   return (
     <>
-      <span className="flex-none grid h-[20px] w-[20px] place-items-center rounded-full border border-fuchsia-400/40 bg-[rgba(168,85,247,0.12)] font-mono text-[10.5px] font-bold text-fuchsia-300">{n}</span>
+      <span className="flex-none grid h-[20px] w-[20px] place-items-center rounded-full border border-brand/40 bg-[rgba(79,155,237,0.12)] font-mono text-[10.5px] font-bold text-brand">{n}</span>
       <span>{children}</span>
     </>
   );

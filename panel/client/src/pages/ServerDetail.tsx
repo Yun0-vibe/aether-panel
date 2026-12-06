@@ -84,8 +84,8 @@ function LiveStats({ id, runningStatus }: { id: string; runningStatus: boolean }
         </div>
         {pts && (
           <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="mt-[6px] overflow-visible" preserveAspectRatio="none" aria-hidden="true">
-            <polyline points={pts} fill="none" stroke="#22d3ee" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />
-            <polyline points={`0,${H} ${pts} ${W},${H}`} fill="rgba(34,211,238,0.10)" stroke="none" />
+            <polyline points={pts} fill="none" stroke="#4f9bed" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />
+            <polyline points={`0,${H} ${pts} ${W},${H}`} fill="rgba(79,155,237,0.10)" stroke="none" />
           </svg>
         )}
       </div>
@@ -348,7 +348,7 @@ export function ServerDetail() {
 
       <div className="card detail-head flex items-center justify-between gap-[18px] flex-wrap mb-[18px]">
         <div className="detail-head-left min-w-0 flex flex-col gap-[9px]">
-          <h1 className="page-title text-[clamp(26px,3vw,34px)] font-black brand-grad grad-text">{server.name}</h1>
+          <h1 className="page-title text-[clamp(26px,3vw,34px)] font-bold text-white">{server.name}</h1>
           <div className="detail-meta flex items-center gap-[8px] flex-wrap">
             <span className="detail-chip inline-flex items-center gap-[6px] px-[4px] py-[10px] rounded-lg bg-white/4 border border-border text-[11.5px] font-semibold text-text-2"><IconServer size={14} className="flex-none text-text-3" /><span className="trunc max-w-[260px]" title={server.image}>{server.image}</span></span>
             <span className="detail-chip inline-flex items-center gap-[6px] px-[4px] py-[10px] rounded-lg bg-white/4 border border-border text-[11.5px] font-semibold text-text-2"><IconActivity size={14} className="flex-none text-text-3" /><span>Node: {server.node?.name ?? server.nodeId}</span></span>

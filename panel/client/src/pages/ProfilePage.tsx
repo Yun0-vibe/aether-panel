@@ -10,7 +10,7 @@ import { useToast } from "../components/Toasts";
 import { ImageDrop } from "../components/ImageDrop";
 
 const FIELD =
-  "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(34,211,238,0.05)]";
+  "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(79,155,237,0.06)]";
 
 function FormError({ msg }: { msg: string | null }) {
   if (!msg) return null;
@@ -87,7 +87,7 @@ export function ProfilePage() {
           {user?.avatarUrl ? (
             <img src={user.avatarUrl} alt="Profile picture" className="h-[72px] w-[72px] rounded-[18px] object-cover ring-2 ring-brand/40" />
           ) : (
-            <span className="avatar block h-[72px] w-[72px] text-[22px] rounded-[18px] brand-grad text-[#04121c] shadow-[0_8px_28px_-8px_rgba(34,211,238,0.5)]">
+            <span className="avatar block h-[72px] w-[72px] text-[22px] rounded-[4px] bg-brand text-white">
               {initials}
             </span>
           )}
@@ -131,7 +131,7 @@ export function ProfilePage() {
             aria-current={tab === t.id}
             className={`flex items-center gap-[12px] rounded-[16px] border px-[16px] py-[13px] text-left transition-all duration-200 hover:-translate-y-[2px] ${
               tab === t.id
-                ? "border-brand/45 bg-brand/10 shadow-[0_14px_30px_-18px_rgba(34,211,238,0.6)]"
+                ? "border-brand/45 bg-brand/10"
                 : "border-border bg-surface hover:border-brand/30"
             }`}
           >
@@ -245,7 +245,7 @@ function ProfileTabMain({ flash }: { flash: (m: string) => void }) {
           <label className="flex flex-col gap-[7px]">
             <span className="text-[11px] font-bold uppercase tracking-wider text-text-3">About you</span>
             <textarea
-              className="min-h-[84px] w-full resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] text-[13.5px] leading-[1.6] text-white outline-none transition-all duration-150 focus:border-brand/60"
+              className="min-h-[84px] w-full resize-y rounded-lg border border-border bg-[#13161c] px-[13px] py-[10px] text-[13.5px] leading-[1.6] text-white outline-none transition-all duration-150 focus:border-brand/60"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               maxLength={280}
@@ -411,7 +411,7 @@ function SecurityTabMain({ flash }: { flash: (m: string) => void }) {
   if (locked) {
     return (
       <section className="card mx-auto max-w-[520px] rise flex flex-col items-center gap-[16px] py-[36px] px-[26px] text-center">
-        <span className="grid h-[64px] w-[64px] place-items-center rounded-[20px] border border-brand/35 bg-brand/10 text-brand shadow-[0_0_34px_-8px_rgba(34,211,238,0.5)]">
+        <span className="grid h-[64px] w-[64px] place-items-center rounded-[4px] border border-brand/35 bg-brand/10 text-brand">
           <IconLock size={28} />
         </span>
         <div>
@@ -957,9 +957,9 @@ function SessionsTabMain() {
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#03060e]/70 p-4 backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="flex w-full max-w-[540px] flex-col overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-b from-[rgba(18,25,43,0.97)] to-[rgba(12,17,31,0.97)] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] animate-[modal-in_300ms_var(--ease)]">
-        <div className="sticky top-0 z-[1] flex items-center justify-between border-b border-border bg-[rgba(18,25,43,0.96)] px-5 py-4 backdrop-blur-md">
+        <div className="sticky top-0 z-[1] flex items-center justify-between border-b border-border bg-[#17191f] px-5 py-4 backdrop-blur-md">
           <h3 className="text-sm font-bold">{title}</h3>
           <button className="grid h-8 w-8 flex-none place-items-center rounded-md text-text-3 transition-colors hover:bg-white/5 hover:text-white" onClick={onClose} aria-label="Close">
             <IconClose size={16} />

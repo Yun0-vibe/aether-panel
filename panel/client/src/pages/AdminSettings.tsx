@@ -5,12 +5,12 @@ import { useToast } from "../components/Toasts";
 import { IconArchive, IconLock, IconMail, IconShield, IconActivity } from "../components/Icons";
 
 const FIELD =
-  "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(34,211,238,0.05)]";
+  "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(79,155,237,0.06)]";
 
 function PageHead({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="mb-[22px]">
-      <h1 className="page-title bg-gradient-to-r from-[#22d3ee] via-[#3b82f6] to-[#a855f7] bg-clip-text text-[clamp(26px,3vw,34px)] font-black tracking-tight text-transparent">{title}</h1>
+      <h1 className="page-title text-[clamp(26px,3vw,34px)] font-bold tracking-tight text-white">{title}</h1>
       <p className="mt-[6px] text-[13.5px] text-text-2">{sub}</p>
     </div>
   );

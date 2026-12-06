@@ -86,7 +86,7 @@ export function LoginPage() {
             <span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span>
             <div className="field-input-wrap relative flex items-center">
               <IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" />
-              <input type="email" required autoFocus={!mfaToken} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+              <input type="email" required autoFocus={!mfaToken} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" />
             </div>
           </label>
         )}
@@ -103,14 +103,14 @@ export function LoginPage() {
               value={totp}
               onChange={(e) => setTotp(e.target.value)}
               placeholder="123 456"
-              className="field-input w-full h-[40px] px-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[15px] tracking-[0.35em] text-center outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150"
+              className="field-input w-full h-[40px] px-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[15px] tracking-[0.35em] text-center outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150"
             />
           </label>
         )}
         {!mfaToken && !codeMode && (
           <>
-            <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span><div className="field-input-wrap relative flex items-center"><IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
-            <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
+            <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span><div className="field-input-wrap relative flex items-center"><IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
+            <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
           </>
         )}
         {!mfaToken && !codeMode && (
@@ -131,7 +131,7 @@ export function LoginPage() {
               value={totp}
               onChange={(e) => setTotp(e.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="123 456"
-              className="field-input w-full h-[40px] px-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[15px] tracking-[0.35em] text-center outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150"
+              className="field-input w-full h-[40px] px-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[15px] tracking-[0.35em] text-center outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150"
             />
           </label>
         )}
@@ -203,9 +203,9 @@ export function RegisterPage() {
   return (
     <AuthShell eyebrow="Get started" title="Join the fleet." sub="Create your operator account and take control of your game servers.">
       <form onSubmit={submit} className="auth-form flex flex-col gap-[15px]">
-        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span><div className="field-input-wrap relative flex items-center"><IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
-        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
-        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Confirm password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
+        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Email address</span><div className="field-input-wrap relative flex items-center"><IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
+        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
+        <label className="field flex flex-col gap-[7px]"><span className="field-label text-[11px] font-bold tracking-wider uppercase text-text-3">Confirm password</span><div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 focus-visible:ring-3 focus-visible:ring-brand/20 transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]" /></div></label>
         {err && <div className="inline-alert flex items-center gap-[8px] px-[13px] py-[10px] rounded-lg text-red-400 bg-red/10 border border-red/30 text-[12.5px]"><IconShield size={15} className="flex-none" />{err}</div>}
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Creating account…" : "Create account"}</button>
         <p className="auth-note text-[11.5px] text-text-3 text-center">The first account created becomes the panel administrator.</p>
@@ -248,7 +248,7 @@ export function ForgotPasswordPage() {
             <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">Email address</span>
             <div className="field-input-wrap relative flex items-center">
               <IconMail size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" />
-              <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" />
+              <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" />
             </div>
           </label>
           {err && <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-red/30 bg-red/10 px-[13px] py-[10px] text-[12.5px] text-red-400"><IconShield size={15} className="flex-none" />{err}</div>}
@@ -297,11 +297,11 @@ export function ResetPasswordPage() {
         <form onSubmit={submit} className="auth-form flex flex-col gap-[15px]">
           <label className="field flex flex-col gap-[7px]">
             <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">New password</span>
-            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
+            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
           </label>
           <label className="field flex flex-col gap-[7px]">
             <span className="field-label text-[11px] font-bold uppercase tracking-wider text-text-3">Confirm password</span>
-            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#000]/26 border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
+            <div className="field-input-wrap relative flex items-center"><IconLock size={16} className="field-icon absolute left-[12px] text-text-3 pointer-events-none" /><input type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat password" className="field-input w-full h-[40px] pl-[36px] pr-[13px] rounded-lg bg-[#13161c] border border-border text-white text-[13.5px] outline-none focus:border-brand/60 focus:bg-brand/5 transition-all duration-150" autoComplete="new-password" /></div>
           </label>
           {err && <div className="inline-alert flex items-center gap-[8px] rounded-lg border border-red/30 bg-red/10 px-[13px] py-[10px] text-[12.5px] text-red-400"><IconShield size={15} className="flex-none" />{err}</div>}
           <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <span className="btn-spinner" /> : null}{busy ? "Updating…" : "Set new password"}</button>
@@ -314,32 +314,25 @@ export function ResetPasswordPage() {
 function AuthShell({ children, eyebrow, title, sub }: { children: React.ReactNode; eyebrow: string; title: string; sub: string }) {
   const { branding } = useBranding();
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10">
-      {/* ambience */}
-      <div className="absolute inset-0 pointer-events-none">
-        <span className="absolute rounded-full blur-[130px] w-[620px] h-[620px] top-[-220px] left-[8%] bg-[radial-gradient(circle,rgba(34,211,238,0.17)_0%,transparent_70%)]" />
-        <span className="absolute rounded-full blur-[130px] w-[520px] h-[520px] bottom-[-200px] right-[4%] bg-[radial-gradient(circle,rgba(168,85,247,0.15)_0%,transparent_70%)]" />
-        <span className="absolute inset-0 bg-[linear-gradient(rgba(120,165,255,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(120,165,255,0.035)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_0%,transparent_75%)]" />
-      </div>
-
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#13151b] px-4 py-10">
       <div className="relative z-1 flex w-full max-w-[420px] flex-col items-center">
         {/* brand header */}
         <div className="mb-[26px] flex flex-col items-center gap-[12px] text-center">
           {branding.logoUrl ? (
-            <img src={branding.logoUrl} alt="" className="h-[56px] w-[56px] rounded-[16px] object-contain shadow-[0_10px_40px_-10px_rgba(34,211,238,0.55)]" />
+            <img src={branding.logoUrl} alt="" className="h-[56px] w-[56px] rounded-[4px] object-contain" />
           ) : (
-            <AetherMark size={56} className="drop-shadow-[0_0_22px_rgba(34,211,238,0.5)]" />
+            <AetherMark size={56} />
           )}
           <div className="flex flex-col items-center leading-[1.1]">
-            <span className="text-[17px] font-black tracking-[0.14em] brand-grad grad-text">{branding.panelName.toUpperCase()}</span>
-            <span className="mt-[5px] text-[8.5px] font-bold tracking-[0.3em] text-text-3">
+            <span className="text-[17px] font-bold tracking-[0.14em] text-white">{branding.panelName.toUpperCase()}</span>
+            <span className="mt-[5px] text-[8.5px] font-semibold tracking-[0.3em] text-text-3">
               {branding.tagline ? branding.tagline.toUpperCase() : "CONTROL PANEL"}
             </span>
           </div>
         </div>
 
         {/* card */}
-        <div className="w-full rounded-[22px] border border-white/10 bg-[rgba(11,16,29,0.82)] p-[26px] backdrop-blur-[24px] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)] animate-[fade-up_520ms_var(--ease)_both] sm:p-[30px]">
+        <div className="w-full rounded-[4px] border border-border bg-[#1b1d23] p-[26px] animate-[fade-up_320ms_var(--ease)_both] sm:p-[30px]">
           <div className="mb-[20px] text-center">
             <h1 className="text-[19px] font-bold text-white">{title}</h1>
             <p className="mt-[6px] text-[12.5px] leading-[1.55] text-text-2">{sub}</p>

@@ -54,7 +54,6 @@ export function Dashboard() {
 
   const firstName = (user?.email ?? "").split("@")[0];
   const { branding } = useBranding();
-  const brandWords = branding.panelName.toUpperCase().split(/\s+/).slice(0, 2);
 
   return (
     <div className="container dash flex flex-col gap-[24px] rise">
@@ -62,15 +61,14 @@ export function Dashboard() {
         ref={heroTilt.ref}
         onPointerMove={heroTilt.onPointerMove}
         onPointerLeave={heroTilt.onPointerLeave}
-        className="hero tilt-host relative overflow-hidden flex items-center gap-5 sm:gap-[30px] p-5 sm:p-[34px] rounded-[24px] border border-border bg-[radial-gradient(760px_420px_at_86%_50%,rgba(59,130,246,0.22)_0%,rgba(139,92,246,0.10)_42%,transparent_72%)] bg-gradient-to-b from-[rgba(13,20,36,0.86)] to-[rgba(16,24,46,0.6)] backdrop-blur-[20px] shadow-[0_30px_70px_-40px_rgba(0,0,0,0.9)]"
+        className="hero tilt-host relative overflow-hidden flex items-center gap-5 sm:gap-[30px] p-5 sm:p-[34px] rounded-[4px] border border-border bg-[#1b1d23]"
       >
-        <div className="hero-glow absolute inset-[-40%_-10%_auto_auto] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.14)_0%,rgba(59,130,246,0.06)_45%,transparent_72%)] blur-[60px] pointer-events-none" />
         <div className="relative z-10 max-w-[620px]">
-          <span className="hero-eyebrow inline-flex items-center gap-[7px] px-[11px] py-[5px] rounded-full border border-brand/22 bg-brand/9 text-[10.5px] font-black tracking-wider uppercase text-sky-300">
+          <span className="hero-eyebrow inline-flex items-center gap-[7px] px-[11px] py-[5px] rounded-full border border-brand/30 bg-brand/10 text-[10.5px] font-bold tracking-wider uppercase text-brand">
             <IconSparkle size={14} />
             {branding.panelName}
           </span>
-          <h1 className="mt-[16px] text-[clamp(28px,4vw,44px)] font-black tracking-[-0.035em] leading-[1.15] brand-grad grad-text">
+          <h1 className="mt-[16px] text-[clamp(28px,4vw,44px)] font-bold tracking-[-0.035em] leading-[1.15] text-white">
             Welcome back,{firstName ? ` ${firstName}` : ""}.
           </h1>
           <p className="mt-[12px] max-w-[520px] text-[14.5px] text-text-2 leading-[1.65]">
@@ -89,17 +87,6 @@ export function Dashboard() {
             )}
           </div>
         </div>
-        <div className="hero-orb relative flex-none w-[190px] h-[190px] grid place-items-center mr-[18px] hidden lg:grid">
-          <span className="absolute inset-[-70px] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.13)_0%,rgba(99,102,241,0.07)_48%,transparent_72%)] blur-[42px] pointer-events-none" />
-          <span className="hero-orb-ring r1 absolute inset-0 rounded-full border border-cyan-400/40 drop-shadow-[0_0_7px_rgba(34,211,238,0.45)] animate-[spin_16s_linear_infinite]" style={{ borderStyle: "dashed" }} />
-          <span className="hero-orb-ring r2 absolute inset-[20px] rounded-full border border-fuchsia-400/35 drop-shadow-[0_0_9px_rgba(168,85,247,0.4)] animate-[spin_11s_linear_infinite_reverse]" />
-          <span className="glow-pulse relative z-10 font-display text-center text-[15px] font-black uppercase tracking-[0.32em] leading-[1.7]">
-            {brandWords.map((w, i) => (
-              <React.Fragment key={i}>{i > 0 && <br />}{w}</React.Fragment>
-            ))}
-          </span>
-        </div>
-        <span className="tilt-glare rounded-[24px]" aria-hidden="true" />
       </section>
 
       <section className="stat-grid grid grid-cols-2 gap-[10px] sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] sm:gap-[14px]">
@@ -129,7 +116,7 @@ export function Dashboard() {
           <div className="card empty-card flex flex-col items-center text-center gap-[10px] px-[24px] py-[44px]">
             <span className="empty-art relative w-[84px] h-[84px] grid place-items-center rounded-[24px] bg-brand/7 border border-brand/22 mb-[6px]">
               <IconServer size={34} className="text-brand" />
-              <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-cyan-400/35 drop-shadow-[0_0_6px_rgba(34,211,238,0.35)] animate-[spin_18s_linear_infinite]" />
+              <span className="absolute inset-[-9px] rounded-[30px] border border-dashed border-brand/30 animate-[spin_18s_linear_infinite]" />
             </span>
             <h3 className="text-[19px] font-bold">No servers yet</h3>
             <p className="max-w-[460px] text-text-2 text-[13.5px]">Nothing has been assigned to your account. An admin can provision a game server and attach it to you — or head to the admin console and create one now.</p>
@@ -165,9 +152,9 @@ function StatTile({ icon, label, value, tone }: { icon: React.ReactNode; label: 
       ref={tilt.ref}
       onPointerMove={tilt.onPointerMove}
       onPointerLeave={tilt.onPointerLeave}
-      className={`stat-tile tilt-host relative overflow-hidden flex items-center gap-[13px] px-[16px] py-[18px] rounded-[18px] border border-border bg-surface backdrop-blur-[16px] transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)] tone-${tone}`}
+      className={`stat-tile tilt-host relative overflow-hidden flex items-center gap-[13px] px-[16px] py-[18px] rounded-[4px] border border-border bg-surface transition-colors duration-150 group hover:border-brand/60 tone-${tone}`}
     >
-      <span className={`stat-icon flex-none w-[40px] h-[40px] grid place-items-center rounded-[12px] border border-white/10 bg-white/4 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${tone === "cyan" ? "text-sky-300 bg-brand/11 border-brand/26" : tone === "green" ? "text-green-400 bg-green/11 border-green/26" : tone === "slate" ? "text-slate-400 bg-slate/10 border-slate/24" : "text-fuchsia-300 bg-violet/12 border-violet/28"}`}>{icon}</span>
+      <span className={`stat-icon flex-none w-[40px] h-[40px] grid place-items-center rounded-[4px] border border-white/10 bg-white/4 transition-colors duration-150 ${tone === "cyan" ? "text-sky-300 bg-brand/11 border-brand/26" : tone === "green" ? "text-green-400 bg-green/11 border-green/26" : tone === "slate" ? "text-slate-400 bg-slate/10 border-slate/24" : "text-brand bg-brand/12 border-brand/28"}`}>{icon}</span>
       <div className="stat-body flex flex-col leading-[1.2]">
         <span className="stat-value text-[25px] font-display font-black tracking-[-0.03em] tabular-nums">{shown}</span>
         <span className="stat-label mt-[3px] text-[11.5px] font-bold tracking-[0.04em] uppercase text-text-3">{label}</span>

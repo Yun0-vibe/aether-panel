@@ -4,7 +4,7 @@ import { useToast } from "../components/Toasts";
 import { IconCopy, IconPlus, IconTrash, IconServer, IconKey } from "../components/Icons";
 
 const FIELD =
-  "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(34,211,238,0.05)]";
+  "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(79,155,237,0.06)]";
 
 interface Database {
   id: string;

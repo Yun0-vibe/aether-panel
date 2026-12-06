@@ -43,9 +43,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const initials = (user?.email ?? "?").slice(0, 2).toUpperCase();
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    `group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+    `group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition-colors duration-150 ${
       isActive
-        ? "border-[rgba(168,85,247,0.42)] bg-[rgba(168,85,247,0.13)] text-white shadow-[0_8px_20px_-12px_rgba(168,85,247,0.5)]"
+        ? "border-brand/40 bg-brand/12 text-white"
         : "border-transparent text-text-2 hover:border-white/10 hover:bg-white/5 hover:text-white"
     }`;
 
@@ -58,23 +58,23 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <span className="app-grid-lines" />
       </div>
 
-      {/* Admin-only sidebar (violet identity, separate from client area) */}
+      {/* Admin sidebar — same Stark theme, blue accent */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-[rgba(168,85,247,0.22)] bg-gradient-to-b from-[rgba(13,9,28,0.96)] to-[rgba(13,9,28,0.84)] backdrop-blur-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-border bg-[#17191f] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           navOpen ? "translate-x-0" : "-translate-x-full"
         } lg:translate-x-0`}
       >
-        <div className="flex items-center gap-3 px-4 py-4">
+        <div className="flex items-center gap-3 border-b border-border px-4 py-4">
           {branding.logoUrl ? (
-            <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-none rounded-[10px] object-contain drop-shadow-[0_0_14px_rgba(168,85,247,0.5)]" />
+            <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-none rounded-[4px] object-contain" />
           ) : (
-            <AetherMark size={36} className="flex-none drop-shadow-[0_0_14px_rgba(168,85,247,0.5)]" />
+            <AetherMark size={36} className="flex-none" />
           )}
           <div className="flex min-w-0 flex-col leading-[1.1]">
-            <span className="trunc bg-gradient-to-r from-[#a855f7] via-[#8b5cf6] to-[#6366f1] bg-clip-text text-[14px] font-black tracking-wider text-transparent">
+            <span className="trunc text-[14px] font-bold tracking-wider text-white">
               {(branding.panelName.toUpperCase().split(/\s+/)[0] || "AETHER")} ADMIN
             </span>
-            <span className="mt-[3px] text-[8px] font-bold tracking-[0.24em] text-fuchsia-300/70">
+            <span className="mt-[3px] text-[8px] font-semibold tracking-[0.24em] text-text-3">
               PORTAL
             </span>
           </div>
@@ -88,7 +88,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4 pt-2" aria-label="Admin">
-          <span className="mb-1 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-fuchsia-300/60">
+          <span className="mb-1 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-text-3">
             Administration
           </span>
           <NavLink to="/admin" end className={linkCls} onClick={() => setNavOpen(false)}>
@@ -132,7 +132,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <span>Settings</span>
           </NavLink>
 
-          <span className="mb-1 mt-4 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-fuchsia-300/60">
+          <span className="mb-1 mt-4 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-text-3">
             Client area
           </span>
           <Link to="/" className="group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-semibold text-text-2 transition-all duration-200 hover:border-white/10 hover:bg-white/5 hover:text-white" onClick={() => setNavOpen(false)}>
@@ -173,7 +173,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </aside>
 
       <button
-        className={`fixed inset-0 z-30 border-none bg-[#03060e]/60 backdrop-blur-[3px] lg:hidden ${
+        className={`fixed inset-0 z-30 border-none bg-black/60 lg:hidden ${
           navOpen ? "block animate-[fade-in_200ms_var(--ease)]" : "hidden"
         }`}
         onClick={() => setNavOpen(false)}
@@ -182,23 +182,23 @@ export function AdminShell({ children }: { children: ReactNode }) {
       />
 
       <div className="flex min-h-screen flex-col lg:pl-[252px]">
-        <header className="sticky top-0 z-30 flex h-[64px] items-center gap-5 border-b border-border bg-[rgba(7,5,15,0.72)] px-[30px] backdrop-blur-xl">
+        <header className="sticky top-0 z-30 flex h-[64px] items-center gap-5 border-b border-border bg-[#17191f] px-[30px]">
           <button
-            className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-white/10 bg-white/6 transition-colors hover:border-fuchsia-400/60 hover:text-fuchsia-300 lg:hidden"
+            className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-white/10 bg-white/6 transition-colors hover:border-brand/60 hover:text-brand lg:hidden"
             onClick={() => setNavOpen((v) => !v)}
             aria-label="Toggle admin navigation"
             aria-expanded={navOpen}
           >
-            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(216,206,240,0.92)] transition-all duration-200 ${navOpen ? "rotate-45" : "-translate-y-[5px]"}`} />
-            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(216,206,240,0.92)] transition-all duration-200 ${navOpen ? "opacity-0" : "opacity-100"}`} />
-            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(216,206,240,0.92)] transition-all duration-200 ${navOpen ? "-rotate-45" : "translate-y-[5px]"}`} />
+            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(230,232,235,0.9)] transition-all duration-200 ${navOpen ? "rotate-45" : "-translate-y-[5px]"}`} />
+            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(230,232,235,0.9)] transition-all duration-200 ${navOpen ? "opacity-0" : "opacity-100"}`} />
+            <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(230,232,235,0.9)] transition-all duration-200 ${navOpen ? "-rotate-45" : "translate-y-[5px]"}`} />
           </button>
           <div className="flex min-w-0 flex-col leading-[1.2]">
             <span className="text-[14px] font-bold">{meta.title}</span>
             <span className="mt-[1px] trunc text-[11px] text-text-3">{meta.sub}</span>
           </div>
           <div className="ml-auto flex items-center gap-[10px]">
-            <span className="hidden items-center gap-[7px] rounded-full border border-fuchsia-400/24 bg-fuchsia-400/10 px-3 py-[6px] text-[11.5px] font-semibold text-fuchsia-300 md:flex">
+            <span className="hidden items-center gap-[7px] rounded-full border border-brand/30 bg-brand/10 px-3 py-[6px] text-[11.5px] font-semibold text-brand md:flex">
               Admin portal
             </span>
             <Link

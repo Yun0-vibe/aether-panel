@@ -212,7 +212,7 @@ export function FilesTab({ serverId }: { serverId: string }) {
       </section>
 
       {editor && (
-        <div className="editor-backdrop fixed inset-0 z-[220] flex items-center justify-center p-6 bg-[#03060e]/74 backdrop-blur-[10px] -webkit-backdrop-blur-[10px] animate-[fade-in_200ms_var(--ease)]" onMouseDown={(ev) => ev.target === ev.currentTarget && closeEditor()}>
+        <div className="editor-backdrop fixed inset-0 z-[220] flex items-center justify-center p-6 bg-black/60 backdrop-blur-[10px] -webkit-backdrop-blur-[10px] animate-[fade-in_200ms_var(--ease)]" onMouseDown={(ev) => ev.target === ev.currentTarget && closeEditor()}>
           <div className="editor w-full max-w-[900px] max-h-[86vh] flex flex-col rounded-[24px] bg-gradient-to-b from-[rgba(18,25,43,0.98)] to-[rgba(11,16,29,0.98)] border border-white/12 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] animate-[modal-in_300ms_var(--ease)] overflow-hidden">
             <div className="editor-head flex items-center justify-between gap-[12px] px-[14px] py-[14px] border-b border-border">
               <h3 className="flex items-center gap-[9px] text-[13px] min-w-[0]"><span className="mono trunc">{editor.path}</span>{editor.content !== editor.saved && !editor.loading && <span className="unsaved-dot flex-none w-[7px] h-[7px] rounded-full bg-amber-500 shadow-[0_0_8px_rgba(251,191,36,0.5)]" title="Unsaved changes" />}</h3>

@@ -25,7 +25,7 @@ interface Egg { id: string; name: string; description?: string; image: string; p
 function PageHead({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="mb-[22px]">
-      <h1 className="page-title bg-gradient-to-r from-[#22d3ee] via-[#3b82f6] to-[#a855f7] bg-clip-text text-[clamp(26px,3vw,34px)] font-black tracking-tight text-transparent">{title}</h1>
+      <h1 className="page-title text-[clamp(26px,3vw,34px)] font-bold tracking-tight text-white">{title}</h1>
       <p className="mt-[6px] text-[13.5px] text-text-2">{sub}</p>
     </div>
   );
@@ -100,10 +100,10 @@ export function AdminOverview() {
 
 function OverviewStat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: "cyan" | "green" | "slate" | "violet" | "blue" }) {
   const tones: Record<string, string> = {
-    cyan: "text-sky-300 bg-[rgba(34,211,238,0.11)] border-[rgba(34,211,238,0.26)]",
+    cyan: "text-sky-300 bg-[rgba(79,155,237,0.11)] border-[rgba(79,155,237,0.26)]",
     green: "text-green-400 bg-[rgba(52,211,153,0.11)] border-[rgba(52,211,153,0.26)]",
     slate: "text-slate-400 bg-[rgba(148,163,184,0.1)] border-[rgba(148,163,184,0.24)]",
-    violet: "text-fuchsia-300 bg-[rgba(168,85,247,0.12)] border-[rgba(168,85,247,0.28)]",
+    violet: "text-brand bg-[rgba(79,155,237,0.12)] border-[rgba(79,155,237,0.28)]",
     blue: "text-blue-300 bg-[rgba(59,130,246,0.12)] border-[rgba(59,130,246,0.28)]",
   };
   return (
@@ -119,15 +119,13 @@ function StatTileInner({ tones, icon, label, value, tone }: { tones: Record<stri
       ref={tilt.ref}
       onPointerMove={tilt.onPointerMove}
       onPointerLeave={tilt.onPointerLeave}
-      className="stat-tile tilt-host relative flex items-center gap-[13px] overflow-hidden rounded-[18px] border border-border bg-surface px-[16px] py-[18px] backdrop-blur-md transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group hover:border-brand/60 hover:shadow-[0_22px_44px_-24px_rgba(0,0,0,0.85)]"
+      className="stat-tile tilt-host relative flex items-center gap-[13px] overflow-hidden rounded-[4px] border border-border bg-surface px-[16px] py-[18px] transition-colors duration-150 group hover:border-brand/60"
     >
-      <span className={`grid h-[40px] w-[40px] flex-none place-items-center rounded-[12px] border border-white/10 ${tones[tone]}`}>{icon}</span>
+      <span className={`grid h-[40px] w-[40px] flex-none place-items-center rounded-[4px] border border-white/10 ${tones[tone]}`}>{icon}</span>
       <div className="flex flex-col leading-[1.2]">
-        <span className="font-display text-[25px] font-black tracking-[-0.03em] tabular-nums">{shown}</span>
+        <span className="font-display text-[25px] font-bold tracking-[-0.03em] tabular-nums">{shown}</span>
         <span className="mt-[3px] text-[11.5px] font-bold uppercase tracking-[0.04em] text-text-3">{label}</span>
       </div>
-      <span className="stat-sheen absolute inset-0 bg-[linear-gradient(120deg,transparent_40%,rgba(255,255,255,0.06)_50%,transparent_60%)] translate-x-[-100%] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] pointer-events-none group-hover:translate-x-[100%]" />
-      <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
     </article>
   );
 }
@@ -141,20 +139,19 @@ function QuickCard({ to, icon, title, sub }: { to: string; icon: React.ReactNode
         ref={tilt.ref}
         onPointerMove={tilt.onPointerMove}
         onPointerLeave={tilt.onPointerLeave}
-        className="tilt-host glass group relative flex items-center gap-[14px] p-5 rounded-[18px] transition-[border-color,box-shadow] duration-200 hover:border-fuchsia-400/50 hover:shadow-[0_22px_44px_-24px_rgba(168,85,247,0.55)]"
+        className="tilt-host glass group relative flex items-center gap-[14px] p-5 rounded-[4px] transition-colors duration-150 hover:border-brand/50"
       >
-        <span className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[13px] bg-[rgba(168,85,247,0.12)] border border-[rgba(168,85,247,0.28)] text-fuchsia-300 transition-transform duration-200 group-hover:scale-110">{icon}</span>
+        <span className="grid h-[44px] w-[44px] flex-none place-items-center rounded-[4px] bg-[rgba(79,155,237,0.12)] border border-[rgba(79,155,237,0.28)] text-brand">{icon}</span>
         <div className="min-w-0 flex flex-col">
           <span className="text-[14.5px] font-bold text-white">{title}</span>
           <span className="mt-[2px] text-[12px] text-text-3">{sub}</span>
         </div>
         <span
-          className="ml-auto grid h-[26px] w-[26px] flex-none shrink-0 place-items-center rounded-[9px] border border-border bg-white/4 text-text-3 transition-all duration-200 group-hover:border-fuchsia-400/40 group-hover:bg-fuchsia-400/10 group-hover:text-fuchsia-300"
+          className="ml-auto grid h-[26px] w-[26px] flex-none shrink-0 place-items-center rounded-[3px] border border-border bg-white/4 text-text-3 transition-colors duration-150 group-hover:border-brand/40 group-hover:bg-brand/10 group-hover:text-brand"
           aria-hidden="true"
         >
           <ChevronRight size={13} />
         </span>
-        <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
       </Link>
     </div>
   );
@@ -162,9 +159,9 @@ function QuickCard({ to, icon, title, sub }: { to: string; icon: React.ReactNode
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#03060e]/70 p-6 backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-6 backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="flex w-full max-w-[580px] flex-col overflow-hidden rounded-[24px] border border-white/12 bg-gradient-to-b from-[rgba(18,25,43,0.97)] to-[rgba(12,17,31,0.97)] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] animate-[modal-in_320ms_var(--ease)]">
-        <div className="sticky top-0 z-[1] flex items-center justify-between border-b border-border bg-[rgba(18,25,43,0.96)] px-5 py-4 backdrop-blur-md">
+        <div className="sticky top-0 z-[1] flex items-center justify-between border-b border-border bg-[#17191f] px-5 py-4 backdrop-blur-md">
           <h3 className="text-sm font-bold">{title}</h3>
           <button className="grid h-8 w-8 flex-none place-items-center rounded-md text-text-3 transition-colors hover:bg-white/5 hover:text-white" onClick={onClose} aria-label="Close modal">
             <IconClose size={16} />
@@ -176,7 +173,7 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
   );
 }
 
-const FIELD = "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(34,211,238,0.05)]";
+const FIELD = "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60 focus:bg-[rgba(79,155,237,0.06)]";
 
 /** Signups on/off switch — persisted server-side, applies instantly. */
 function RegistrationSwitch() {
@@ -970,7 +967,7 @@ interface AdminEgg {
 }
 
 const ENV_FIELD =
-  "w-full min-h-[120px] resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] font-mono text-[12.5px] leading-[1.7] text-white outline-none transition-all duration-150 focus:border-brand/60";
+  "w-full min-h-[120px] resize-y rounded-lg border border-border bg-[#13161c] px-[13px] py-[10px] font-mono text-[12.5px] leading-[1.7] text-white outline-none transition-all duration-150 focus:border-brand/60";
 
 /** "25565/tcp, 19132/udp" -> [{port, protocol}] */
 export function parsePortsText(text: string): EggPort[] {
@@ -1068,7 +1065,7 @@ export function EggsTab() {
           {grouped.map(({ nest, eggs: list }) => (
             <section key={nest.id} className="flex flex-col gap-[10px]">
               <div className="flex items-center gap-[10px] border-b border-border pb-[9px]">
-                <IconLayers size={15} className="flex-none text-fuchsia-300" />
+                <IconLayers size={15} className="flex-none text-brand" />
                 <h3 className="text-[14px] font-bold">{nest.name}</h3>
                 <span className="rounded-full border border-border bg-white/4 px-[8px] py-[2px] text-[10px] font-bold text-text-3">{list.length} egg{list.length === 1 ? "" : "s"}</span>
                 <div className="ml-auto flex gap-[6px]">
@@ -1082,7 +1079,7 @@ export function EggsTab() {
               ) : (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-[12px]">
                   {list.map((egg) => (
-                    <article key={egg.id} className="flex flex-col gap-[8px] rounded-[16px] border border-border bg-surface-2 p-[15px] transition-all duration-200 hover:border-fuchsia-400/40 hover:-translate-y-[2px]">
+                    <article key={egg.id} className="flex flex-col gap-[8px] rounded-[16px] border border-border bg-surface-2 p-[15px] transition-all duration-200 hover:border-brand/40 hover:-translate-y-[2px]">
                       <div className="flex items-center justify-between gap-[8px]">
                         <h4 className="trunc text-[14.5px] font-bold">{egg.name}</h4>
                         <div className="flex flex-none gap-[5px]">
@@ -1290,7 +1287,7 @@ function ImportEggForm({ nests, done }: { nests: AdminNest[]; done: (ok: boolean
         Paste one egg JSON object (or an array from “Export all”). Names that already exist are rejected — rename first if needed.
       </p>
       <textarea
-        className="w-full min-h-[190px] resize-y rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] py-[10px] font-mono text-[12px] leading-[1.6] text-white outline-none focus:border-brand/60"
+        className="w-full min-h-[190px] resize-y rounded-lg border border-border bg-[#13161c] px-[13px] py-[10px] font-mono text-[12px] leading-[1.6] text-white outline-none focus:border-brand/60"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder='{ "name": "Minecraft Paper", "image": "itzg/minecraft-server", ... }'

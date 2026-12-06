@@ -81,7 +81,7 @@ export function ActivityTab() {
     <div className="flex flex-col gap-[16px]">
       <div className="flex flex-wrap items-center gap-[10px]">
         <select
-          className="h-[36px] rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[12px] text-[12.5px] text-white outline-none focus:border-brand/60"
+          className="h-[36px] rounded-lg border border-border bg-[#13161c] px-[12px] text-[12.5px] text-white outline-none focus:border-brand/60"
           value={action}
           onChange={(e) => { setAction(e.target.value); setOffset(0); }}
         >

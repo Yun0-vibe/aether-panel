@@ -19,30 +19,30 @@ export function Sidebar({ open = false, onNavigate }: { open?: boolean; onNaviga
   const initials = (user?.email ?? "?").slice(0, 2).toUpperCase();
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    `group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+    `group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition-colors duration-150 ${
       isActive
-        ? "border-brand/35 bg-brand/12 text-white shadow-[0_8px_20px_-12px_rgba(34,211,238,0.45)]"
+        ? "border-brand/40 bg-brand/12 text-white"
         : "border-transparent text-text-2 hover:border-white/10 hover:bg-white/5 hover:text-white"
     }`;
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-border bg-gradient-to-b from-[rgba(8,12,22,0.94)] to-[rgba(8,12,22,0.80)] backdrop-blur-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-border bg-[#17191f] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         open ? "translate-x-0" : "-translate-x-full"
       } lg:translate-x-0`}
     >
       {/* Brand */}
-      <div className="flex items-center gap-3 px-4 py-4">
+      <div className="flex items-center gap-3 border-b border-border px-4 py-4">
         {branding.logoUrl ? (
-          <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-none rounded-[10px] object-contain drop-shadow-[0_0_14px_rgba(34,211,238,0.45)]" />
+          <img src={branding.logoUrl} alt="" className="h-9 w-9 flex-none rounded-[4px] object-contain" />
         ) : (
-          <AetherMark size={36} className="flex-none drop-shadow-[0_0_14px_rgba(34,211,238,0.45)]" />
+          <AetherMark size={36} className="flex-none" />
         )}
         <div className="flex min-w-0 flex-col leading-[1.1]">
-          <span className="trunc bg-gradient-to-r from-[#22d3ee] via-[#3b82f6] to-[#a855f7] bg-clip-text text-[14px] font-black tracking-wider text-transparent">
+          <span className="trunc text-[14px] font-bold tracking-wider text-white">
             {branding.panelName.toUpperCase().split(/\s+/)[0]}
           </span>
-          <span className="glow-soft mt-[3px] trunc text-[8px] font-bold tracking-[0.24em] text-sky-200/90">
+          <span className="mt-[3px] trunc text-[8px] font-semibold tracking-[0.24em] text-text-3">
             {branding.tagline ? branding.tagline.toUpperCase().slice(0, 24) : "CONTROL PANEL"}
           </span>
         </div>

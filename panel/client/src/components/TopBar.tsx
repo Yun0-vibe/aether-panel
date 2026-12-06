@@ -135,8 +135,8 @@ function Palette({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[300] flex items-start justify-center bg-[#03060e]/70 p-6 pt-[14vh] backdrop-blur-[8px] animate-[fade-in_180ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-[560px] overflow-hidden rounded-[18px] border border-white/12 bg-gradient-to-b from-[rgba(18,25,43,0.98)] to-[rgba(12,17,31,0.98)] shadow-[0_40px_90px_-28px_rgba(0,0,0,0.95)] animate-[modal-in_240ms_var(--ease)]" onKeyDown={onKeyDown}>
+    <div className="fixed inset-0 z-[300] flex items-start justify-center bg-black/60 p-6 pt-[14vh] animate-[fade-in_120ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-[560px] overflow-hidden rounded-[4px] border border-border bg-[#1b1d23] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] animate-[fade-in_140ms_var(--ease)]" onKeyDown={onKeyDown}>
         <div className="flex items-center gap-[10px] border-b border-border px-4">
           <IconSearch size={16} className="flex-none text-text-3" />
           <input
@@ -231,7 +231,7 @@ function Bell() {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-[38px] w-[300px] overflow-hidden rounded-[14px] border border-white/12 bg-gradient-to-b from-[rgba(18,25,43,0.98)] to-[rgba(12,17,31,0.98)] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)] animate-[modal-in_200ms_var(--ease)]">
+        <div className="absolute right-0 top-[38px] w-[300px] overflow-hidden rounded-[4px] border border-border bg-[#1b1d23] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] animate-[fade-in_140ms_var(--ease)]">
           <div className="border-b border-border px-4 py-[11px] text-[12px] font-bold text-text-2">
             Live alerts
           </div>
@@ -289,7 +289,7 @@ export function TopBar({ onToggleNav, navOpen }: { onToggleNav: () => void; navO
   };
 
   return (
-    <header className="sticky top-0 z-50 h-[64px] flex items-center gap-3 lg:gap-5 px-3.5 lg:px-[30px] border-b border-border bg-[rgba(7,10,19,0.72)] backdrop-blur-[20px] -webkit-backdrop-blur-[20px]">
+    <header className="sticky top-0 z-50 h-[64px] flex items-center gap-3 lg:gap-5 px-3.5 lg:px-[30px] border-b border-border bg-[#17191f]">
       <button className="relative grid h-9 w-9 flex-none place-items-center rounded-lg border border-white/10 bg-white/6 transition-colors hover:border-brand/60 hover:text-brand lg:hidden" onClick={onToggleNav} aria-label="Toggle navigation" aria-expanded={navOpen}>
         <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(203,213,225,0.92)] transition-all duration-200 ${navOpen ? "rotate-45" : "-translate-y-[5px]"}`} />
         <span className={`absolute h-[1.5px] w-[18px] rounded-full bg-[rgba(203,213,225,0.92)] transition-all duration-200 ${navOpen ? "opacity-0" : "opacity-100"}`} />
@@ -299,7 +299,7 @@ export function TopBar({ onToggleNav, navOpen }: { onToggleNav: () => void; navO
         {branding.logoUrl ? (
           <img src={branding.logoUrl} alt="" className="h-[30px] w-[30px] flex-none rounded-[8px] object-contain z-10" />
         ) : (
-          <AetherMark size={30} className="filter-drop-shadow-[0_0_10px_rgba(34,211,238,0.4)] z-10" />
+          <AetherMark size={30} className="z-10" />
         )}
         <div className="flex flex-col leading-[1.2] hidden sm:flex min-w-0">
           <span className="text-[14px] font-bold">{meta.title}</span>

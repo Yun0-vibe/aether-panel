@@ -71,15 +71,14 @@ export function ServerCard({ server }: { server: ServerSummary }) {
         ref={tilt.ref}
         onPointerMove={tilt.onPointerMove}
         onPointerLeave={tilt.onPointerLeave}
-        className="tilt-host relative flex flex-col overflow-hidden rounded-[18px] border border-border bg-surface backdrop-blur-[16px] shadow-[0_18px_40px_-26px_rgba(0,0,0,0.85)] transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-brand/50 hover:shadow-[0_26px_54px_-26px_rgba(0,0,0,0.95)] group"
+        className="tilt-host relative flex flex-col overflow-hidden rounded-[4px] border border-border bg-surface transition-colors duration-150 hover:border-brand/50 group"
       >
-      <div className="relative h-[118px] grid place-items-center overflow-hidden border-b border-border" style={{ background: `linear-gradient(135deg, hsla(${hue},80%,52%,0.42), hsla(${(hue + 45) % 360},75%,42%,0.22) 60%, transparent)` }}>
-        <span className="absolute inset-0 w-[190px] h-[190px] rounded-full blur-[42px] opacity-55 group-hover:opacity-85 group-hover:scale-110 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ background: `hsl(${hue} 90% 58%)` }} />
-        <span className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.06)_1px,transparent_1px)] bg-[26px_26px] mask-[linear-gradient(180deg,#000,transparent)] -webkit-mask-[linear-gradient(180deg,#000,transparent)]" />
-        <span className="relative z-10 flex items-center justify-center min-w-[54px] h-[14px] rounded-[16px] px-3 font-display text-[20px] font-bold tracking-[0.04em] text-white/95 drop-shadow-[0_2px_14px_rgba(0,0,0,0.55)] bg-white/10 border border-white/18 backdrop-blur-[6px] -webkit-backdrop-blur-[6px] shadow-[0_10px_26px_-10px_rgba(0,0,0,0.75)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 group-hover:-translate-y-[2px]">
+      <div className="relative h-[118px] grid place-items-center overflow-hidden border-b border-border" style={{ background: `linear-gradient(135deg, hsla(${hue},45%,38%,0.35), hsla(${(hue + 45) % 360},35%,28%,0.18) 60%, #17191f)` }}>
+        <span className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[26px_26px] mask-[linear-gradient(180deg,#000,transparent)] -webkit-mask-[linear-gradient(180deg,#000,transparent)]" />
+        <span className="relative z-10 flex items-center justify-center min-w-[54px] h-[14px] rounded-[4px] px-3 font-display text-[20px] font-bold tracking-[0.04em] text-white/95 bg-black/30 border border-white/10">
           {initials}
         </span>
-        {running && <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-green-400 shadow-[0_0_10px_rgba(52,211,153,0.5)] animate-pulse" />}
+        {running && <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-green-400 animate-pulse" />}
       </div>
 
       <div className="flex flex-col gap-[13px] p-[16px]">
@@ -93,7 +92,7 @@ export function ServerCard({ server }: { server: ServerSummary }) {
 
         <div className="flex flex-wrap gap-[6px]">
           {server.owner && (
-            <span className="inline-flex items-center gap-[5px] max-w-full px-[3.5px] py-[3px] rounded-lg bg-[rgba(168,85,247,0.08)] border border-[rgba(168,85,247,0.28)] text-[11px] font-semibold text-[#c4b5fd]" title={server.owner.email}>
+            <span className="inline-flex items-center gap-[5px] max-w-full px-[3.5px] py-[3px] rounded-[3px] bg-white/4 border border-border text-[11px] font-semibold text-text-2" title={server.owner.email}>
               <IconUsers size={14} className="flex-none opacity-80" />
               <span className="trunc">{server.owner.displayName}</span>
             </span>
@@ -125,10 +124,9 @@ export function ServerCard({ server }: { server: ServerSummary }) {
           ) : null}
         </div>
 
-        <span className="self-start text-[12px] font-bold text-brand opacity-0 translate-x-[-6px] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100 group-hover:translate-x-0">Manage server</span>
+      <span className="self-start text-[12px] font-bold text-brand opacity-0 translate-x-[-6px] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100 group-hover:translate-x-0">Manage server</span>
       </div>
 
-      <span className="tilt-glare rounded-[18px]" aria-hidden="true" />
       </Link>
     </div>
   );

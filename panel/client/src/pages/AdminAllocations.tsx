@@ -25,7 +25,7 @@ interface NodeOpt { id: string; name: string; host: string }
 interface ServerOpt { id: string; name: string; nodeId: string }
 
 const FIELD =
-  "h-[40px] w-full rounded-lg border border-border bg-[rgba(0,0,0,0.26)] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60";
+  "h-[40px] w-full rounded-lg border border-border bg-[#13161c] px-[13px] text-[13.5px] text-white outline-none transition-all duration-150 focus:border-brand/60";
 
 export function AllocationsTab() {
   const toast = useToast();
@@ -149,7 +149,7 @@ export function AllocationsTab() {
       {/* creation form */}
       <section className="card flex flex-col gap-[14px] p-[20px]">
         <h3 className="flex items-center gap-[9px] text-[14.5px] font-bold">
-          <IconPlus size={16} className="text-fuchsia-300" /> New allocations
+          <IconPlus size={16} className="text-brand" /> New allocations
         </h3>
         <div className="grid grid-cols-2 gap-[12px] lg:grid-cols-6">
           <label className="flex flex-col gap-[7px] lg:col-span-2">
@@ -221,7 +221,7 @@ export function AllocationsTab() {
         grouped.map(({ node, list }) => (
           <section key={node?.id ?? "?"} className="card overflow-hidden p-0">
             <div className="flex items-center gap-[9px] border-b border-border bg-white/1 px-[15px] py-[12px]">
-              <IconLayers size={15} className="flex-none text-fuchsia-300" />
+              <IconLayers size={15} className="flex-none text-brand" />
               <h3 className="text-[13.5px] font-bold">{node?.name ?? "Unknown node"}</h3>
               <span className="mono text-[11px] text-text-3">{node?.host}</span>
               <span className="ml-auto rounded-full border border-border bg-white/4 px-[8px] py-[2px] text-[10.5px] font-bold text-text-3">

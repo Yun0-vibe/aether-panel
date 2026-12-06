@@ -13,9 +13,9 @@ export interface ConfirmRequest {
 export function ConfirmModal({ req, busy, onClose }: { req: ConfirmRequest | null; busy: boolean; onClose: () => void }) {
   if (!req) return null;
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-[#03060e]/72 backdrop-blur-[10px] -webkit-backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-black/60 backdrop-blur-[10px] -webkit-backdrop-blur-[10px] animate-[fade-in_220ms_var(--ease)]" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="w-full max-w-[460px] rounded-[24px] bg-gradient-to-b from-[rgba(18,25,43,0.97)] to-[rgba(12,17,31,0.97)] border border-white/12 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] animate-[modal-in_320ms_var(--ease)] overflow-hidden flex flex-col">
-        <div className="sticky top-0 z-1 flex items-center justify-between gap-3 px-5 py-4 border-b border-border bg-[rgba(18,25,43,0.96)] backdrop-blur-[10px] -webkit-backdrop-blur-[10px]">
+        <div className="sticky top-0 z-1 flex items-center justify-between gap-3 px-5 py-4 border-b border-border bg-[#17191f] backdrop-blur-[10px] -webkit-backdrop-blur-[10px]">
           <h3 className="text-sm font-bold">{req.title}</h3>
           <button className="flex-none w-8 h-8 grid place-items-center rounded-md border border-transparent text-text-3 hover:text-white hover:bg-white/5 hover:border-white/10 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" onClick={onClose} disabled={busy} aria-label="Close">
             <IconClose size={16} />

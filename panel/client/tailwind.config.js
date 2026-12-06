@@ -10,55 +10,62 @@ export default {
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],
         ui: ["var(--font-ui)", "sans-serif"],
+        sans: ["var(--font-ui)", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
+      },
+      // Stark theme: near-square corners everywhere.
+      borderRadius: {
+        none: "0",
+        sm: "2px",
+        DEFAULT: "3px",
+        md: "3px",
+        lg: "4px",
+        xl: "4px",
+        "2xl": "4px",
+        "3xl": "6px",
+        full: "9999px",
       },
       opacity: Object.fromEntries(
         [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 20, 22, 24, 26, 28, 30, 35, 40, 50, 60, 70, 90, 95].flatMap((n) => [[n, `${n}%`], [String(n) + "p", `${n}%`]]),
       ),
       colors: {
-        green: { DEFAULT: "#34d399" },
+        green: { DEFAULT: "#4ade80" },
         red: { DEFAULT: "#f87171" },
         violet: { DEFAULT: "#a855f7" },
         slate: { DEFAULT: "#94a3b8" },
+        text: {
+          DEFAULT: "#e6e8eb",
+          2: "#9ba1ab",
+          3: "#7a8290",
+        },
         brand: {
-          DEFAULT: "#22d3ee",
-          strong: "#3b82f6",
-          deep: "#0f172a",
-          magenta: "#a855f7",
+          DEFAULT: "#4f9bed",
+          strong: "#2563eb",
+          deep: "#13151b",
+          magenta: "#4f9bed",
         },
         surface: {
-          1: "rgba(14, 20, 36, 0.72)",
-          2: "rgba(19, 27, 47, 0.82)",
-          3: "rgba(26, 36, 60, 0.9)",
-          solid: "#0d1424",
+          DEFAULT: "#1b1d23",
+          1: "#1b1d23",
+          2: "#20232a",
+          3: "#262a32",
+          solid: "#17191f",
         },
         border: {
-          DEFAULT: "rgba(140, 170, 215, 0.055)",
-          glass: "rgba(255, 255, 255, 0.055)",
-          brand: "rgba(34, 211, 238, 0.42)",
+          DEFAULT: "rgba(255, 255, 255, 0.07)",
+          glass: "rgba(255, 255, 255, 0.06)",
+          brand: "rgba(79, 155, 237, 0.55)",
         },
       },
       animation: {
-        "aurora": "aurora-drift 18s ease-in-out infinite alternate",
         "spin-slow": "spin 3s linear infinite",
         "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-        "float": "float1 22s ease-in-out infinite alternate",
-      },
-      keyframes: {
-        "aurora-drift": {
-          "0%": { transform: "translate(0, 0) scale(1)" },
-          "100%": { transform: "translate(30px, -50px) scale(1.08)" },
-        },
-        "float1": {
-          "0%": { transform: "translate3d(0, 0, 0) scale(1)" },
-          "100%": { transform: "translate3d(-70px, 60px, 0) scale(1.12)" },
-        },
       },
       typography: {
         DEFAULT: {
           css: {
-            color: "#e8eefc",
-            a: { color: "#67e8f9", textDecoration: "none", "&:hover": { color: "#22d3ee" } },
+            color: "#e6e8eb",
+            a: { color: "#4f9bed", textDecoration: "none", "&:hover": { color: "#78b4f2" } },
           },
         },
       },
