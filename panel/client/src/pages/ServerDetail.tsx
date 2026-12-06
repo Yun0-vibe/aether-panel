@@ -759,7 +759,7 @@ export function ServerDetail() {
 
       {tab === "Console" && canConsole && (
         <div className="detail-grid grid grid-cols-[1fr_300px] gap-[16px] align-start">
-          <section className="card console-card p-[16px]">
+          <section className="card console-card p-[16px] flex flex-col">
             <div className="console-head flex items-center justify-between gap-[10px] mb-[12px] pb-[11px] border-b border-border">
               <span className="console-title flex items-center gap-[8px] font-display text-[13px] font-bold tracking-[0.04em] uppercase">Console</span>
               <span className="ml-auto flex items-center gap-[10px]">
@@ -770,7 +770,7 @@ export function ServerDetail() {
                 </span>
               </span>
             </div>
-            <div className="console h-[340px] overflow-y-auto p-[14px] rounded-lg bg-[#04060c] border border-border font-mono text-[12px] leading-[1.7] text-slate-300" ref={scrollRef}>
+            <div className="console flex-1 h-[calc(100vh-340px)] min-h-[280px] overflow-y-auto p-[14px] rounded-lg bg-[#04060c] border border-border font-mono text-[12px] leading-[1.7] text-slate-300" ref={scrollRef}>
               {lines.length === 0 && <div className="console-empty text-text-3 italic text-center pt-[40px]">// waiting for output…</div>}
               {lines.map((l, i) => (<div key={i} className="console-line mb-[2px] whitespace-pre-wrap break-words">{l.text}</div>))}
             </div>
