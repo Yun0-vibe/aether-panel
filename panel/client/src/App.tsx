@@ -17,6 +17,7 @@ import { AdminSettings } from "./pages/AdminSettings";
 import { AllocationsTab } from "./pages/AdminAllocations";
 import { ActivityTab } from "./pages/AdminActivity";
 import { BrandProvider } from "./brand/BrandContext";
+import { ServerNavProvider } from "./components/ServerNav";
 
 export default function App() {
   const [navOpen, setNavOpen] = useState(false);
@@ -205,6 +206,7 @@ function MfaGate({ children }: { children: React.ReactNode }) {
 function Shell({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   return (
+    <ServerNavProvider>
     <div className={`relative min-h-screen isolation-isolate ${navOpen ? "nav-open" : ""}`}>
       <div className="app-bg z-[-1]">
         <span className="app-orb orb-1" />
@@ -228,5 +230,6 @@ function Shell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
+    </ServerNavProvider>
   );
 }

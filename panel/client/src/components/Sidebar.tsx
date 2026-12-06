@@ -2,8 +2,10 @@ import { NavLink } from "react-router-dom";
 import { useAuth, useLogoutAndRedirect } from "../auth/AuthContext";
 import { RoleBadge } from "./RoleBadge";
 import { useBranding } from "../brand/BrandContext";
+import { useServerNav } from "./ServerNav";
 import {
   AetherMark,
+  IconChevronLeft,
   IconClose,
   IconGrid,
   IconLogout,
@@ -15,6 +17,7 @@ import {
 export function Sidebar({ open = false, onNavigate }: { open?: boolean; onNavigate?: () => void }) {
   const { branding } = useBranding();
   const { user } = useAuth();
+  const { nav: serverNav } = useServerNav();
   const logout = useLogoutAndRedirect();
   const initials = (user?.email ?? "?").slice(0, 2).toUpperCase();
 
@@ -56,6 +59,38 @@ export function Sidebar({ open = false, onNavigate }: { open?: boolean; onNaviga
       </div>
 
       {/* Nav */}
+      {serverNav ? (
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4 pt-2" aria-label="Server">
+          <NavLink
+            to="/servers"
+            className="group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-[13px] font-semibold text-text-2 transition-colors duration-150 hover:border-white/10 hover:bg-white/5 hover:text-white"
+            onClick={onNavigate}
+          >
+            <IconChevronLeft size={18} className="flex-none opacity-80" />
+            <span>All servers</span>
+          </NavLink>
+          <div className="mb-1 mt-2 flex items-center gap-[7px] px-2">
+            <IconServer size={13} className="flex-none text-brand" />
+            <span className="trunc text-[11px] font-bold uppercase tracking-[0.1em] text-text-2" title={serverNav.serverName}>
+              {serverNav.serverName}
+            </span>
+          </div>
+          {serverNav.items.map((item) => (
+            <button
+              key={item.key}
+              onClick={() => { serverNav.onSelect(item.key); onNavigate?.(); }}
+              className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold transition-colors duration-150 ${
+                serverNav.active === item.key
+                  ? "border-brand/40 bg-brand/12 text-white"
+                  : "border-transparent text-text-2 hover:border-white/10 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      ) : (
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4 pt-2" aria-label="Primary">
         <span className="mb-1 px-2 text-[9.5px] font-black uppercase tracking-[0.16em] text-text-3">
           Overview
@@ -89,6 +124,7 @@ export function Sidebar({ open = false, onNavigate }: { open?: boolean; onNaviga
           </>
         )}
       </nav>
+      )}
 
       {/* User footer card */}
       <div className="border-t border-border p-3">

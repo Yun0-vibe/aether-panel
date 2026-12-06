@@ -4,6 +4,7 @@ import { api, ApiError, gameAddress, hasServerPerm, useIsAdmin } from "../auth/A
 import type { ServerSummary } from "../auth/AuthContext";
 import { StatusBadge } from "../components/ServerCard";
 import { useToast } from "../components/Toasts";
+import { useServerNav } from "../components/ServerNav";
 import { FilesTab } from "./ServerFiles";
 import { BackupsTab } from "./ServerBackups";
 import { PlayersTab } from "./ServerPlayers";
@@ -574,8 +575,6 @@ export function ServerDetail() {
     }
   }
 
-  function escapeHtml(s: string) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-
   if (loadErr) {
     return (<div className="container"><div className="card p-6">{loadErr} — <Link to="/servers">back to servers</Link></div></div>);
   }
@@ -611,6 +610,7 @@ export function ServerDetail() {
 
   return (
     <div className="container server-detail">
+      <ServerNavSync serverName={server.name} tabs={tabs} tab={tab} setTab={setTab} />
       {server.suspended && (
         <div className="mb-[14px] flex items-center gap-[9px] rounded-[12px] border border-yellow-500/35 bg-[rgba(250,204,21,0.09)] px-[15px] py-[11px] text-[12.5px] text-yellow-200">
           <IconLock size={15} className="flex-none" /> This server is suspended. Power-on is blocked until an admin unsuspends it.
@@ -647,7 +647,7 @@ export function ServerDetail() {
         </div>
       </div>
 
-      <div className="tab-nav flex gap-[4px] mb-[18px] border-b border-border overflow-x-auto">
+      <div className="tab-nav flex gap-[4px] mb-[18px] border-b border-border overflow-x-auto lg:hidden">
         {tabs.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={`tab relative h-[40px] px-[15px] border-r rounded-[10px]_rounded-[10px]_0_0 text-[13px] font-bold whitespace-nowrap transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${tab === t.key ? "text-brand" : "text-text-3"} hover:text-white hover:bg-white/4`} onClick={() => setTab(t.key)}>
             {t.icon}
@@ -671,7 +671,7 @@ export function ServerDetail() {
             </div>
             <div className="console h-[340px] overflow-y-auto p-[14px] rounded-lg bg-[#04060c] border border-border font-mono text-[12px] leading-[1.7] text-slate-300" ref={scrollRef}>
               {lines.length === 0 && <div className="console-empty text-text-3 italic text-center pt-[40px]">// waiting for output…</div>}
-              {lines.map((l, i) => (<div key={i} className="console-line mb-[2px] whitespace-pre-wrap break-words dangerously-set-inner-html">{escapeHtml(l.text).replace(/\n/g, "<br/>")}</div>))}
+              {lines.map((l, i) => (<div key={i} className="console-line mb-[2px] whitespace-pre-wrap break-words">{l.text}</div>))}
             </div>
             <form className="console-input-row flex items-center gap-[9px] mt-[12px]" onSubmit={sendCommand}>
               <span className="console-prompt font-mono font-bold text-brand">$</span>
@@ -720,4 +720,22 @@ function PowerBtn({ label, action, busy, onClick, tone, icon, disabled }: { labe
       {active ? `${label}…` : label}
     </button>
   );
+}
+
+/** Mirrors the server's tab list into the main sidebar while this page is open. */
+function ServerNavSync({ serverName, tabs, tab, setTab }: { serverName: string; tabs: Array<{ key: ServerTab; label: string; icon: React.ReactNode }>; tab: ServerTab; setTab: (t: ServerTab) => void }) {
+  const { setNav } = useServerNav();
+  const keys = tabs.map((t) => t.key).join(",");
+  useEffect(() => {
+    setNav({
+      serverName,
+      items: tabs.map((t) => ({ key: t.key, label: t.label, icon: t.icon })),
+      active: tab,
+      onSelect: (k) => setTab(k as ServerTab),
+    });
+    // `keys` captures tab membership; icons/labels are stable per key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverName, keys, tab, setNav, setTab]);
+  useEffect(() => () => setNav(null), [setNav]);
+  return null;
 }
