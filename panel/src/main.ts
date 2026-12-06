@@ -2593,9 +2593,14 @@ app.post("/api/admin/servers/:sid/clone", async (req, reply) => {
 
 const port = Number(process.env.AETHER_PANEL_PORT) || 3000;
 
-// Serve the built client in production if it exists.
-const clientDist = path.join(process.cwd(), "panel", "client", "dist");
-if (fs.existsSync(clientDist)) {
+// Serve the built client in production if it exists. The working directory
+// depends on how the panel starts (repo root in Docker/Codespaces, panel/ for
+// `npm run dev`), so accept both layouts.
+const clientDist = [
+  path.join(process.cwd(), "panel", "client", "dist"),
+  path.join(process.cwd(), "client", "dist"),
+].find((p) => fs.existsSync(p));
+if (clientDist) {
   await app.register(fastifyStatic, { root: clientDist });
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith("/api")) return reply.status(404).send({ error: "not found" });
@@ -2639,7 +2644,7 @@ async function serve(): Promise<void> {
     const addr = await app.listen({ host: "0.0.0.0", port });
     serving = true;
     console.log(`aether panel api listening on ${addr}`);
-    console.log(`open the client at http://localhost:${port}${fs.existsSync(clientDist) ? "" : " (dev: client on :5173)"}`);
+    console.log(`open the client at http://localhost:${port}${clientDist ? "" : " (dev: client on :5173)"}`);
   })();
   return servePromise;
 }

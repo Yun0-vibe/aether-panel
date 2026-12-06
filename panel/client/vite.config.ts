@@ -20,6 +20,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Allow public tunnels and Codespaces hosts to reach the dev server.
+    allowedHosts: [".ngrok-free.dev", ".ngrok-free.app", ".trycloudflare.com", ".loca.lt", ".app.github.dev", ".githubpreview.dev"],
     proxy: {
       "/api": {
         target: "http://localhost:3000",
